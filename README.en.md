@@ -104,7 +104,7 @@ The app's icons, splash screens, and launcher graphics were created from artwork
 ## Request from the Creator (Optional)
 
 If you use this app in your projects or enjoy using it, sharing it on X (formerly Twitter) with the hashtag **#AudioVisualizerFDroid** or letting the author know at **@Rinoprogram** would be greatly appreciated and serve as wonderful encouragement for ongoing development!
-*(This is entirely optional—feel free to use the app freely without any notification!)*
+_(This is entirely optional—feel free to use the app freely without any notification!)_
 
 ## Notes for F-Droid
 
