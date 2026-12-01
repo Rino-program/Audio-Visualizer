@@ -2073,9 +2073,7 @@ function calculateUIHeights() {
 // ============== SETTINGS ==============
 function applyUiScale(reflow = true) {
   const raw = Number(state.settings.uiScalePercent);
-  const percent = Number.isFinite(raw)
-    ? Math.min(130, Math.max(80, raw))
-    : 100;
+  const percent = Number.isFinite(raw) ? Math.min(130, Math.max(80, raw)) : 100;
   document.documentElement.style.setProperty(
     "--ui-scale",
     String(percent / 100),
@@ -2220,7 +2218,8 @@ function rebuildLibraryFromPlaylist() {
   state.playlist.forEach((t) => {
     if (!t || !t.localRef) return;
     // MediaStore / file-picker URIs are references, not files stored by the app.
-    if (t.localRef.startsWith("uri:") || t.localRef.startsWith("media:")) return;
+    if (t.localRef.startsWith("uri:") || t.localRef.startsWith("media:"))
+      return;
     refs.add(t.localRef);
     if (!library[t.localRef]) {
       upsertLibraryEntry({
@@ -2669,7 +2668,8 @@ async function loadPlaylistFromStorage() {
     if (source === "local") {
       const localRef = typeof item.localRef === "string" ? item.localRef : null;
       const legacyPath = typeof item.path === "string" ? item.path : null;
-      const meta = item.meta && typeof item.meta === "object" ? item.meta : null;
+      const meta =
+        item.meta && typeof item.meta === "object" ? item.meta : null;
 
       if (localRef && localRef.startsWith("media:")) {
         const uri = localRef.slice("media:".length);
@@ -3316,7 +3316,10 @@ function applySettingsToUI(source) {
   $("smoothingValue").textContent = s.smoothing.toFixed(2);
   const uiScaleSlider = $("uiScaleSlider");
   if (uiScaleSlider) {
-    const percent = Math.min(130, Math.max(80, Number(s.uiScalePercent) || 100));
+    const percent = Math.min(
+      130,
+      Math.max(80, Number(s.uiScalePercent) || 100),
+    );
     uiScaleSlider.value = String(percent);
     const valueEl = $("uiScaleValue");
     if (valueEl) valueEl.textContent = `${percent}%`;
@@ -4129,7 +4132,9 @@ async function restorePlaybackState() {
 
   let index = -1;
   if (saved.localRef) {
-    index = state.playlist.findIndex((track) => track.localRef === saved.localRef);
+    index = state.playlist.findIndex(
+      (track) => track.localRef === saved.localRef,
+    );
   }
   if (index < 0 && saved.name) {
     index = state.playlist.findIndex((track) => track.name === saved.name);

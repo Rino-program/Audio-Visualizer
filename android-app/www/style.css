@@ -932,7 +932,10 @@ select option {
   left: calc(20px + var(--safe-left));
   width: 400px;
   max-width: calc(100vw - 40px - var(--safe-left) - var(--safe-right));
-  max-height: var(--playlist-max-height, calc(var(--app-height, 100vh) - 240px));
+  max-height: var(
+    --playlist-max-height,
+    calc(var(--app-height, 100vh) - 240px)
+  );
   border-radius: var(--radius-lg);
   display: flex;
   flex-direction: column;
