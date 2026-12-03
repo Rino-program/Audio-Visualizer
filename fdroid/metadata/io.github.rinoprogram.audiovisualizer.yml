@@ -16,7 +16,7 @@ Binaries:
 Builds:
   - versionName: 1.2.1
     versionCode: 20
-    commit: 59a31dd81db78f0d9b6c76692bd1c113ab9d1d94
+    commit: ae6b871459275adf4e65697962e9342b0b8f1c37
     subdir: android-app/android/app
     sudo:
       - echo "deb https://deb.debian.org/debian forky main" > /etc/apt/sources.list.d/forky.list
