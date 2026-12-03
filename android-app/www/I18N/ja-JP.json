@@ -321,6 +321,10 @@
   "aria.uiScale": "文字とUIの大きさ",
   "hint.uiScale": "文字やボタンなど、UI全体の大きさを変更します。ビジュアライザーの描画には影響しません。",
   "btn.resetUiScale": "100% に戻す",
+  "label.uiTransparency": "UI枠の透過度",
+  "aria.uiTransparency": "UI枠の透過度",
+  "hint.uiTransparency": "大きいほど上部・下部UIの背景が透けます。",
+  "btn.resetUiTransparency": "40% に戻す",
   "label.videoDisplayMode": "動画の表示",
   "opt.videoAudioOnly": "音声のみ（映像を表示しない）",
   "hint.videoDisplayMode": "音声のみを選ぶと、動画ファイルでも映像を読み込まず、音声とビジュアライザーだけを再生します。"

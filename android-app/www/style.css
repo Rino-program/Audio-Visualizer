@@ -22,7 +22,8 @@
   --text-main: #f8fafc;
   --text-muted: #94a3b8;
 
-  --glass-bg: rgba(15, 23, 42, 0.6);
+  --glass-alpha: 0.6;
+  --glass-bg: rgba(15, 23, 42, var(--glass-alpha, 0.6));
   --glass-border: rgba(255, 255, 255, 0.08);
   --glass-highlight: rgba(255, 255, 255, 0.05);
   --glass-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.36);

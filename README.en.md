@@ -15,6 +15,7 @@ Supported version: v1.2.1 (version code 20)
 - Restore the last track and playback position
 - Keep-screen-on option
 - Adjustable text and UI size, including frames and buttons (70%–130%)
+- Adjustable transparency of the top and bottom UI frames
 - Real-time microphone input visualization
 - 9 visualizer modes
 - Equalizer and playback settings persistence

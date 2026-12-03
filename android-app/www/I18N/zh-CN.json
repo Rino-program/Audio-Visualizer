@@ -308,6 +308,10 @@
   "aria.uiScale": "文字与界面大小",
   "hint.uiScale": "调整文字和按钮等整个界面的尺寸。不会影响可视化画面本身。",
   "btn.resetUiScale": "恢复为 100%",
+  "label.uiTransparency": "UI 边框透明度",
+  "aria.uiTransparency": "UI 边框透明度",
+  "hint.uiTransparency": "数值越大，顶部和底部 UI 背景越透明。",
+  "btn.resetUiTransparency": "恢复为 40%",
   "label.videoDisplayMode": "视频显示",
   "opt.videoAudioOnly": "仅音频（不显示视频）",
   "hint.videoDisplayMode": "选择仅音频时，视频文件也不会加载画面，只播放音频和可视化效果。"

@@ -119,6 +119,8 @@ const state = {
     language: "ja-JP",
     // 文字・UI全体の大きさ（%）
     uiScalePercent: 100,
+    // 上部・下部UIの背景の透過度（%）
+    uiTransparency: 40,
   },
 };
 
@@ -2201,6 +2203,17 @@ function calculateUIHeights() {
 }
 
 // ============== SETTINGS ==============
+function applyUiTransparency(source = state.settings) {
+  const raw = Number(source.uiTransparency);
+  const percent = Number.isFinite(raw)
+    ? Math.min(90, Math.max(0, raw))
+    : 40;
+  document.documentElement.style.setProperty(
+    "--glass-alpha",
+    String(1 - percent / 100),
+  );
+}
+
 function applyUiScale(reflow = true) {
   const raw = Number(state.settings.uiScalePercent);
   const percent = Number.isFinite(raw)
@@ -3000,6 +3013,24 @@ function setupSettingsInputs() {
       if (valueEl) valueEl.textContent = "100%";
     };
   }
+  const uiTransparencySlider = $("uiTransparencySlider");
+  if (uiTransparencySlider) {
+    uiTransparencySlider.oninput = (e) => {
+      const percent = Math.min(90, Math.max(0, +e.target.value || 0));
+      setSetting("uiTransparency", percent);
+      const valueEl = $("uiTransparencyValue");
+      if (valueEl) valueEl.textContent = `${percent}%`;
+    };
+  }
+  const resetUiTransparencyBtn = $("resetUiTransparencyBtn");
+  if (resetUiTransparencyBtn) {
+    resetUiTransparencyBtn.onclick = () => {
+      setSetting("uiTransparency", 40);
+      if (uiTransparencySlider) uiTransparencySlider.value = "40";
+      const valueEl = $("uiTransparencyValue");
+      if (valueEl) valueEl.textContent = "40%";
+    };
+  }
   const waveWidthSlider = $("waveWidthSlider");
   if (waveWidthSlider) {
     waveWidthSlider.oninput = (e) => {
@@ -3491,6 +3522,16 @@ function applySettingsToUI(source) {
     const valueEl = $("uiScaleValue");
     if (valueEl) valueEl.textContent = `${percent}%`;
   }
+  const uiTransparencySlider = $("uiTransparencySlider");
+  if (uiTransparencySlider) {
+    const rawTransparency = Number(s.uiTransparency);
+    const percent = Number.isFinite(rawTransparency)
+      ? Math.min(90, Math.max(0, rawTransparency))
+      : 40;
+    uiTransparencySlider.value = String(percent);
+    const valueEl = $("uiTransparencyValue");
+    if (valueEl) valueEl.textContent = `${percent}%`;
+  }
   const waveWidthSlider = $("waveWidthSlider");
   if (waveWidthSlider) {
     const width = Math.min(
@@ -3614,6 +3655,7 @@ function applySettingsToUI(source) {
 
   if (!isLive) return;
 
+  applyUiTransparency(s);
   applyBalanceToPan();
 
   // Volume restore

@@ -321,6 +321,10 @@
   "aria.uiScale": "글자 및 UI 크기",
   "hint.uiScale": "글자와 버튼 등 전체 UI 크기를 조정합니다. 비주얼라이저 화면에는 영향을 주지 않습니다.",
   "btn.resetUiScale": "100%로 되돌리기",
+  "label.uiTransparency": "UI 테두리 투명도",
+  "aria.uiTransparency": "UI 테두리 투명도",
+  "hint.uiTransparency": "값이 클수록 상단·하단 UI 배경이 더 투명해집니다.",
+  "btn.resetUiTransparency": "40%로 되돌리기",
   "label.videoDisplayMode": "동영상 표시",
   "opt.videoAudioOnly": "오디오만 (영상 표시 안 함)",
   "hint.videoDisplayMode": "오디오만 선택하면 동영상 파일도 영상을 불러오지 않고 오디오와 비주얼라이저만 재생합니다."

@@ -308,6 +308,10 @@
   "aria.uiScale": "Text and UI size",
   "hint.uiScale": "Changes the overall UI size, including text and buttons. The visualizer itself is not affected.",
   "btn.resetUiScale": "Reset to 100%",
+  "label.uiTransparency": "UI frame transparency",
+  "aria.uiTransparency": "UI frame transparency",
+  "hint.uiTransparency": "Higher values make the top and bottom UI backgrounds more transparent.",
+  "btn.resetUiTransparency": "Reset to 40%",
   "label.videoDisplayMode": "Video display",
   "opt.videoAudioOnly": "Audio only (no video)",
   "hint.videoDisplayMode": "Audio only skips video decoding for video files and plays just the audio with the visualizer."

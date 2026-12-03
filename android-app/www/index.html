@@ -560,6 +560,36 @@
             </button>
           </div>
 
+          <div class="setting-item">
+            <label for="uiTransparencySlider" data-i18n="label.uiTransparency"
+              >UI枠の透過度</label
+            >
+            <div class="range-wrapper">
+              <input
+                type="range"
+                id="uiTransparencySlider"
+                min="0"
+                max="90"
+                step="5"
+                value="40"
+                data-i18n-aria="aria.uiTransparency"
+                aria-label="UI枠の透過度"
+              />
+              <span id="uiTransparencyValue">40%</span>
+            </div>
+            <p class="hint" data-i18n="hint.uiTransparency">
+              大きいほど上部・下部UIの背景が透けます。
+            </p>
+            <button
+              type="button"
+              class="mini-btn"
+              id="resetUiTransparencyBtn"
+              data-i18n="btn.resetUiTransparency"
+            >
+              40% に戻す
+            </button>
+          </div>
+
           <div class="settings-section-title" data-i18n="section.displayTuning">
             表示チューニング
           </div>
