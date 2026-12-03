@@ -18,6 +18,9 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 import com.getcapacitor.annotation.Permission;
 import com.getcapacitor.annotation.PermissionCallback;
 
+import java.util.ArrayList;
+import java.util.List;
+
 @CapacitorPlugin(
     name = "MediaLibrary",
     permissions = {
@@ -60,17 +63,24 @@ public class MediaLibraryPlugin extends Plugin {
             ContentResolver resolver = getContext().getContentResolver();
             Uri collection = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI;
 
-            String[] projection = new String[] {
-                MediaStore.Audio.Media._ID,
-                MediaStore.Audio.Media.DISPLAY_NAME,
-                MediaStore.Audio.Media.TITLE,
-                MediaStore.Audio.Media.ARTIST,
-                MediaStore.Audio.Media.ALBUM,
-                MediaStore.Audio.Media.ALBUM_ID,
-                MediaStore.Audio.Media.DURATION,
-                MediaStore.Audio.Media.SIZE,
-                MediaStore.Audio.Media.MIME_TYPE
-            };
+            List<String> projectionList = new ArrayList<>();
+            projectionList.add(MediaStore.Audio.Media._ID);
+            projectionList.add(MediaStore.Audio.Media.DISPLAY_NAME);
+            projectionList.add(MediaStore.Audio.Media.TITLE);
+            projectionList.add(MediaStore.Audio.Media.ARTIST);
+            projectionList.add(MediaStore.Audio.Media.ALBUM);
+            projectionList.add(MediaStore.Audio.Media.ALBUM_ID);
+            projectionList.add(MediaStore.Audio.Media.DURATION);
+            projectionList.add(MediaStore.Audio.Media.SIZE);
+            projectionList.add(MediaStore.Audio.Media.MIME_TYPE);
+            projectionList.add(MediaStore.Audio.Media.DATE_MODIFIED);
+            projectionList.add(MediaStore.Audio.Media.DATE_ADDED);
+            projectionList.add(MediaStore.Audio.Media.DATA);
+            boolean hasRelativePath = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q;
+            if (hasRelativePath) {
+                projectionList.add(MediaStore.Audio.Media.RELATIVE_PATH);
+            }
+            String[] projection = projectionList.toArray(new String[0]);
 
             String selection = MediaStore.Audio.Media.IS_MUSIC + " != 0";
             String sortOrder = MediaStore.Audio.Media.TITLE + " COLLATE NOCASE ASC";
@@ -87,6 +97,12 @@ public class MediaLibraryPlugin extends Plugin {
                     int durationColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DURATION);
                     int sizeColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.SIZE);
                     int mimeColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.MIME_TYPE);
+                    int dateModifiedColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DATE_MODIFIED);
+                    int dateAddedColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DATE_ADDED);
+                    int dataColumn = cursor.getColumnIndex(MediaStore.Audio.Media.DATA);
+                    int relativePathColumn = hasRelativePath
+                        ? cursor.getColumnIndex(MediaStore.Audio.Media.RELATIVE_PATH)
+                        : -1;
 
                     while (cursor.moveToNext() && tracks.length() < maxItems) {
                         scanned++;
@@ -99,6 +115,21 @@ public class MediaLibraryPlugin extends Plugin {
                         long durationMs = cursor.getLong(durationColumn);
                         long size = cursor.getLong(sizeColumn);
                         String mimeType = safe(cursor.getString(mimeColumn));
+                        // MediaStore の日時は秒単位。JS側で扱いやすいようミリ秒で返す。
+                        long dateModifiedMs = Math.max(0L, cursor.getLong(dateModifiedColumn)) * 1000L;
+                        long dateAddedMs = Math.max(0L, cursor.getLong(dateAddedColumn)) * 1000L;
+                        String folder = "";
+                        if (relativePathColumn >= 0) {
+                            folder = safe(cursor.getString(relativePathColumn));
+                        }
+                        if (folder.isEmpty() && dataColumn >= 0) {
+                            String path = safe(cursor.getString(dataColumn));
+                            int slash = path.lastIndexOf('/');
+                            if (slash > 0) {
+                                folder = path.substring(0, slash);
+                            }
+                        }
+                        folder = normalizeFolder(folder);
                         String name = !safe(displayName).isEmpty()
                             ? displayName
                             : (!safe(title).isEmpty() ? title : "Unknown");
@@ -116,6 +147,9 @@ public class MediaLibraryPlugin extends Plugin {
                         item.put("durationMs", durationMs);
                         item.put("size", size);
                         item.put("mimeType", mimeType);
+                        item.put("dateModifiedMs", dateModifiedMs);
+                        item.put("dateAddedMs", dateAddedMs);
+                        item.put("folder", folder);
                         item.put("isVideo", false);
                         tracks.put(item);
                     }
@@ -137,6 +171,27 @@ public class MediaLibraryPlugin extends Plugin {
         String value = artist.trim();
         if (value.isEmpty() || "<unknown>".equalsIgnoreCase(value)) return "";
         return value;
+    }
+
+    private static String normalizeFolder(String raw) {
+        String folder = safe(raw).replace('\\', '/').trim();
+        while (folder.endsWith("/")) {
+            folder = folder.substring(0, folder.length() - 1);
+        }
+
+        String primaryPrefix = "/storage/emulated/0/";
+        if (folder.startsWith(primaryPrefix)) {
+            folder = folder.substring(primaryPrefix.length());
+        } else if (folder.startsWith("/storage/")) {
+            int firstSlash = folder.indexOf('/', "/storage/".length());
+            if (firstSlash > 0) {
+                folder = folder.substring(firstSlash + 1);
+            }
+        } else if (folder.startsWith("/")) {
+            folder = folder.substring(1);
+        }
+
+        return folder;
     }
 
     private static String safe(String value) {

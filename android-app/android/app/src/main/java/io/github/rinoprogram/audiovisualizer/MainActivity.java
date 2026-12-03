@@ -64,18 +64,27 @@ public class MainActivity extends BridgeActivity {
 	@Override
 	public void onPause() {
 		// バックグラウンド再生のため、WebViewのタイマーを停止しない
-		// デフォルトのsuper.onPause()はWebViewを一時停止するため、
-		// 音楽再生を維持するためにオーバーライド
+		super.onPause();
+		// super.onPause() がWebViewのタイマーを止める場合があるため、
+		// Capacitorの処理後に改めてタイマーを再開する。
+		resumeWebViewTimers();
+	}
+
+	@Override
+	public void onStop() {
+		super.onStop();
+		// 画面ロックやホーム遷移後も音声再生とJSの状態同期を維持する
+		resumeWebViewTimers();
+	}
+
+	private void resumeWebViewTimers() {
 		try {
-			// Capacitorの基本処理は呼び出すが、WebViewの一時停止をスキップ
-			// WebViewのJavaScriptタイマーを維持
-			WebView webView = getBridge().getWebView();
+			WebView webView = getBridge() != null ? getBridge().getWebView() : null;
 			if (webView != null) {
-				// resumeTimersでバックグラウンドでもJSタイマーを維持
 				webView.resumeTimers();
 			}
-		} catch (Exception ignored) {}
-		super.onPause();
+		} catch (Exception ignored) {
+		}
 	}
 
 	private void fallbackToSystemBack() {

@@ -28,7 +28,15 @@ const state = {
   lastSyncTime: 0,
   lastAudioTime: 0, // シーク検出用
   playRequestId: 0,
+  restoreToken: 0,
   deviceMusicScanning: false,
+  deviceMusicTracks: [],
+  deviceMusicSelected: new Set(),
+  deviceMusicSort: "title-asc",
+  deviceMusicQuery: "",
+  deviceMusicFolder: "",
+  deviceMusicRenderLimit: 200,
+  deviceMusicOpen: false,
 
   // Input Source
   inputSource: "file", // 'file' or 'mic'
@@ -50,6 +58,7 @@ const state = {
   freqData: null,
   timeData: null,
   bufLen: 0,
+  timeBufLen: 0,
   displayValues: null,
   prevLevels: null,
   sandHeights: null,
@@ -98,6 +107,10 @@ const state = {
     autoHideUI: true,
     // fullscreen button visibility
     showFullscreenButton: false,
+    // Wave / 中央ビジュアライザーの調整
+    waveLineWidth: 3,
+    waveTimeSpanPercent: 100,
+    centerScalePercent: 100,
     // Android: 最後に選択したパス
     lastSelectedPath: "",
     // Volume persistence
@@ -200,7 +213,8 @@ function startApplication() {
   // ==================== スマホ初期化・隙間対策 ====================
   // 起動直後Canvasサイズを強制修正
   function forceCanvasFix() {
-    applyCanvasResolution(true); // true = 強制モード
+    // サイズが変わっていない場合は applyCanvasResolution 側で早期returnする
+    applyCanvasResolution();
   }
 
   // 起動後すぐに複数回実行
@@ -309,6 +323,9 @@ let lastNativeMediaSync = {
 };
 const nativePluginCache = {};
 let folderImportQueue = Promise.resolve();
+// 通知同期は直列化する。play/pause が短時間に重なっても
+// 古い isPlaying が後からネイティブへ届かないようにする。
+let nativeSyncChain = Promise.resolve();
 let isClearingLibrary = false;
 
 function getRegisteredNativePlugin(name) {
@@ -417,7 +434,14 @@ function getCurrentTrackTitleArtist() {
   };
 }
 
-async function syncNativeMediaNotification(force = false) {
+function syncNativeMediaNotification(force = false) {
+  nativeSyncChain = nativeSyncChain
+    .then(() => performNativeMediaNotificationSync(force))
+    .catch(() => {});
+  return nativeSyncChain;
+}
+
+async function performNativeMediaNotificationSync(force = false) {
   nativeMediaPlugin = nativeMediaPlugin || getNativeMediaPlugin();
   if (!nativeMediaPlugin || !nativeMediaPlugin.update) return;
 
@@ -425,11 +449,14 @@ async function syncNativeMediaNotification(force = false) {
 
   const track = state.playlist[state.currentIndex];
   const { title, artist, album, artwork } = getCurrentTrackTitleArtist();
-  const isPlaying = !!state.isPlaying;
-  const hasTrack = !!track;
+  let isPlaying = !!state.isPlaying;
+  let hasTrack = !!track;
 
   if (isPlaying) {
     await ensureNativeNotificationPermission();
+    // 権限ダイアログの間に再生状態が変わることがあるため再取得する
+    isPlaying = !!state.isPlaying;
+    hasTrack = !!state.playlist[state.currentIndex];
   }
 
   if (
@@ -442,8 +469,6 @@ async function syncNativeMediaNotification(force = false) {
   ) {
     return;
   }
-
-  lastNativeMediaSync = { title, artist, isPlaying, artwork, hasTrack };
 
   const durationMs = Number.isFinite(audio.duration)
     ? Math.round(audio.duration * 1000)
@@ -463,8 +488,10 @@ async function syncNativeMediaNotification(force = false) {
       positionMs,
       artwork,
     });
+    // 成功したときだけキャッシュを更新する。失敗時は次のイベントで再試行する。
+    lastNativeMediaSync = { title, artist, isPlaying, artwork, hasTrack };
   } catch (e) {
-    // ignore
+    // ネイティブ側が未初期化のことがあるため、次回同期で再試行する
   }
 }
 
@@ -664,24 +691,38 @@ function updateMediaSessionMetadata() {
   syncNativeMediaNotification(false);
 }
 
-function updateMediaSessionPlaybackState() {
-  if ("mediaSession" in navigator) {
-    navigator.mediaSession.playbackState = state.isPlaying
-      ? "playing"
-      : "paused";
+function updateMediaSessionPlaybackState(forceNative = false) {
+  try {
+    if ("mediaSession" in navigator) {
+      navigator.mediaSession.playbackState = state.isPlaying
+        ? "playing"
+        : "paused";
 
-    // 再生位置情報を更新
-    if (audio.duration && !isNaN(audio.duration)) {
-      navigator.mediaSession.setPositionState({
-        duration: audio.duration,
-        playbackRate: audio.playbackRate,
-        position: audio.currentTime,
-      });
+      // 動画ファイルでは duration が Infinity のことがある。
+      // setPositionState の例外でネイティブ通知の同期が止まらないよう保護する。
+      const duration = Number(audio.duration);
+      const position = Number(audio.currentTime);
+      const rate = Number(audio.playbackRate);
+      if (
+        Number.isFinite(duration) &&
+        duration > 0 &&
+        Number.isFinite(position)
+      ) {
+        try {
+          navigator.mediaSession.setPositionState({
+            duration,
+            playbackRate: Number.isFinite(rate) && rate > 0 ? rate : 1,
+            position: Math.max(0, Math.min(position, duration)),
+          });
+        } catch {
+          // 位置情報が一時的に不正でも通知更新は続行する
+        }
+      }
     }
+  } finally {
+    // Native notification state (Android)
+    syncNativeMediaNotification(forceNative);
   }
-
-  // Native notification state (Android)
-  syncNativeMediaNotification(false);
 }
 
 // --- Playlist action helpers (simplified, no more-menu) ---
@@ -757,6 +798,16 @@ const els = {
   playlistItems: $("playlistItems"),
   playlistSearchInput: $("playlistSearchInput"),
   clearPlaylistBtn: $("clearPlaylistBtn"),
+  deviceMusicModal: $("deviceMusicModal"),
+  closeDeviceMusicBtn: $("closeDeviceMusicBtn"),
+  deviceMusicSearchInput: $("deviceMusicSearchInput"),
+  deviceMusicFolderSelect: $("deviceMusicFolderSelect"),
+  deviceMusicSortSelect: $("deviceMusicSortSelect"),
+  deviceMusicSelectAllBtn: $("deviceMusicSelectAllBtn"),
+  deviceMusicClearBtn: $("deviceMusicClearBtn"),
+  deviceMusicList: $("deviceMusicList"),
+  deviceMusicSelectionCount: $("deviceMusicSelectionCount"),
+  deviceMusicAddBtn: $("deviceMusicAddBtn"),
   fileInput: $("fileInput"),
   folderImportBtn: $("folderImportBtn"),
   toggleUIBtn: $("toggleUIBtn"),
@@ -1003,8 +1054,6 @@ function releaseObjectUrlForTrack(track) {
 let W, H;
 let topBarH = 0;
 let bottomBarH = 0;
-let orientationChangeTimer1 = null;
-let orientationChangeTimer2 = null;
 
 function setAppHeight() {
   const viewH = window.visualViewport?.height || window.innerHeight;
@@ -1025,6 +1074,27 @@ function applyExplicitBodyHeight() {
   } catch (e) {
     // ignore in non-browser or constrained environments
   }
+}
+
+let viewportResizeTimer = null;
+let lastViewportSignature = "";
+
+function getViewportSignature() {
+  const w = Math.round(window.visualViewport?.width || window.innerWidth);
+  const h = Math.round(window.visualViewport?.height || window.innerHeight);
+  const dpr = window.devicePixelRatio || 1;
+  return `${w}x${h}@${dpr}`;
+}
+
+// 画面サイズの変化だけを検知して、Canvasの再確保を1回にまとめる。
+function scheduleViewportResize(delay = 120) {
+  clearTimeout(viewportResizeTimer);
+  viewportResizeTimer = setTimeout(() => {
+    const signature = getViewportSignature();
+    if (signature === lastViewportSignature) return;
+    lastViewportSignature = signature;
+    resize();
+  }, delay);
 }
 
 // Keep body height in sync whenever app height is updated
@@ -1062,53 +1132,24 @@ async function init() {
 
   setAppHeight();
   resize();
-  window.addEventListener(
-    "resize",
-    debounce(() => {
-      resize();
-      clampVideoContainerToViewport(els.videoContainer);
-    }, 150),
-  );
+  lastViewportSignature = getViewportSignature();
 
-  // visualViewportの変化にも対応
+  // 画面サイズの変更だけを監視する。visualViewport の scroll は
+  // キーボード表示などで頻発するため、Canvas再確保のトリガーにしない。
+  const requestViewportResize = () => scheduleViewportResize();
+  window.addEventListener("resize", requestViewportResize, { passive: true });
   if (window.visualViewport) {
-    window.visualViewport.addEventListener("resize", resize);
-    window.visualViewport.addEventListener("scroll", resize);
+    window.visualViewport.addEventListener("resize", requestViewportResize, {
+      passive: true,
+    });
   }
-  window.addEventListener("resize", resize);
-  window.addEventListener("orientationchange", () => {
-    setTimeout(resize, 100); // 向き変更後に少し待つ
-  });
+  window.addEventListener(
+    "orientationchange",
+    () => scheduleViewportResize(200),
+    { passive: true },
+  );
+  window.addEventListener("pageshow", () => scheduleViewportResize(0));
 
-  window.addEventListener("orientationchange", () => {
-    clearTimeout(orientationChangeTimer1);
-    clearTimeout(orientationChangeTimer2);
-
-    orientationChangeTimer1 = setTimeout(() => {
-      setAppHeight();
-      resize();
-      calculateUIHeights();
-      clampVideoContainerToViewport(els.videoContainer);
-
-      // Monitor モードの場合は画面向き変更後に再計算して再描画
-      if (state.mode === "monitor") {
-        requestAnimationFrame(() => {
-          const viewW = window.visualViewport?.width || window.innerWidth;
-          const viewH = window.visualViewport?.height || window.innerHeight;
-          W = cv.width = viewW;
-          H = cv.height = viewH;
-          calculateUIHeights();
-          drawMonitor();
-        });
-      }
-    }, 200);
-
-    orientationChangeTimer2 = setTimeout(() => {
-      setAppHeight();
-      resize();
-      clampVideoContainerToViewport(els.videoContainer);
-    }, 500);
-  });
   // Calculate UI heights after initial render
   requestAnimationFrame(() => {
     calculateUIHeights();
@@ -1122,6 +1163,7 @@ async function init() {
 
   // Audio events
   audio.addEventListener("loadedmetadata", onMetadataLoaded);
+  audio.addEventListener("durationchange", onMetadataLoaded);
   audio.addEventListener("timeupdate", () => {
     updateProgress();
     savePlaybackState();
@@ -1129,7 +1171,7 @@ async function init() {
   audio.addEventListener("play", () => {
     state.isPlaying = true;
     updatePlayBtn();
-    updateMediaSessionPlaybackState();
+    updateMediaSessionPlaybackState(true);
     applyKeepScreenOn();
     savePlaybackState(true);
     renderEmaInterval = 0;
@@ -1152,7 +1194,7 @@ async function init() {
       updateTopBadge(track, state.currentIndex);
     }
     updateMediaSessionMetadata();
-    updateMediaSessionPlaybackState();
+    updateMediaSessionPlaybackState(true);
   });
   audio.addEventListener("waiting", () => {
     if (!state.isPlaying) {
@@ -1164,7 +1206,7 @@ async function init() {
     state.isPlaying = false;
     updatePlayBtn();
     bgVideo.pause();
-    updateMediaSessionPlaybackState();
+    updateMediaSessionPlaybackState(true);
     applyKeepScreenOn();
     savePlaybackState(true);
     // 停止状態を1〜2フレーム描いてから描画ループを止める
@@ -1372,6 +1414,65 @@ async function init() {
     });
   }
 
+  if (els.closeDeviceMusicBtn) {
+    els.closeDeviceMusicBtn.onclick = closeDeviceMusicPicker;
+  }
+  if (els.deviceMusicSearchInput) {
+    els.deviceMusicSearchInput.oninput = (e) => {
+      state.deviceMusicQuery = e.target.value || "";
+      renderDeviceMusicList();
+    };
+  }
+  if (els.deviceMusicFolderSelect) {
+    els.deviceMusicFolderSelect.onchange = (e) => {
+      state.deviceMusicFolder = e.target.value || "";
+      renderDeviceMusicList();
+    };
+  }
+  if (els.deviceMusicSortSelect) {
+    els.deviceMusicSortSelect.onchange = (e) => {
+      state.deviceMusicSort = e.target.value || "title-asc";
+      renderDeviceMusicList();
+    };
+  }
+  if (els.deviceMusicSelectAllBtn) {
+    els.deviceMusicSelectAllBtn.onclick = () => {
+      getVisibleDeviceMusicTracks().forEach((item) => {
+        if (!isDeviceMusicTrackAdded(item)) {
+          state.deviceMusicSelected.add(item.uri);
+        }
+      });
+      renderDeviceMusicList();
+    };
+  }
+  if (els.deviceMusicClearBtn) {
+    els.deviceMusicClearBtn.onclick = () => {
+      state.deviceMusicSelected.clear();
+      renderDeviceMusicList();
+    };
+  }
+  if (els.deviceMusicAddBtn) {
+    els.deviceMusicAddBtn.onclick = addSelectedDeviceMusic;
+  }
+  if (els.deviceMusicList) {
+    els.deviceMusicList.addEventListener("change", (e) => {
+      const checkbox = e.target.closest(
+        'input[type="checkbox"][data-device-music-uri]',
+      );
+      if (!checkbox) return;
+      const uri = checkbox.dataset.deviceMusicUri;
+      if (!uri) return;
+      if (checkbox.checked) state.deviceMusicSelected.add(uri);
+      else state.deviceMusicSelected.delete(uri);
+      updateDeviceMusicSelectionUI();
+    });
+  }
+  if (els.deviceMusicModal) {
+    els.deviceMusicModal.addEventListener("click", (e) => {
+      if (e.target === els.deviceMusicModal) closeDeviceMusicPicker();
+    });
+  }
+
   els.fileInput.onchange = handleLocalFiles;
   els.closeVideoBtn.onclick = () => {
     state.settings.showVideo = false;
@@ -1439,11 +1540,25 @@ async function init() {
         bgVideo.pause();
         state._videoPausedInBackground = true;
       }
+      // 一部端末ではWebViewが背景化時に音声要素も止める。
+      // ユーザーが停止したわけではない場合だけ、少し待って再開を試みる。
+      if (state.isPlaying) {
+        setTimeout(() => {
+          if (document.hidden && state.isPlaying && audio.paused) {
+            audio.play().catch(() => {});
+          }
+        }, 350);
+      }
     } else {
       // フォアグラウンド復帰: 描画再開
       console.log("App returned to foreground");
       lastDrawTs = 0; // FPSタイマーリセット
       applyKeepScreenOn();
+      // バックグラウンド中に音声が止められていた場合は再開する
+      if (state.isPlaying && audio.paused) {
+        initAudioContext();
+        audio.play().catch(() => {});
+      }
       // 動画を再開して音声と同期
       if (state._videoPausedInBackground && bgVideo.src) {
         bgVideo.currentTime =
@@ -1454,7 +1569,7 @@ async function init() {
         state._videoPausedInBackground = false;
       }
       // MediaSession状態を更新
-      updateMediaSessionPlaybackState();
+      updateMediaSessionPlaybackState(true);
       updateMediaSessionMetadata();
     }
   });
@@ -1645,12 +1760,14 @@ function resetUITimeout(e) {
       e.target.closest(".controls-bar") ||
       e.target.closest(".settings-modal") ||
       e.target.closest(".playlist-container") ||
+      e.target.closest("#deviceMusicModal") ||
       e.target.closest("#persistentControls")); // persistentControlsも追加
 
   if (
     state.isPlaying &&
     !state.settingsOpen &&
     !state.playlistVisible &&
+    !state.deviceMusicOpen &&
     !isOverUI
   ) {
     state.uiTimeout = setTimeout(() => {
@@ -1961,6 +2078,8 @@ let renderLastSlowAt = 0;
 // 実際に観測できた最短フレーム間隔（ディスプレイのリフレッシュ周期の推定値）
 let renderMinInterval = 0;
 let renderAdaptTargetFps = -1;
+// 最後にCanvasへ適用したサイズ＋DPR。同じ値なら再確保しない。
+let lastCanvasKey = "";
 
 function applyCanvasResolution(force = false) {
   if (!cv) return;
@@ -1974,11 +2093,25 @@ function applyCanvasResolution(force = false) {
   const referenceDpr = Math.min(MAX_RENDER_DPR, deviceDpr);
   renderPixelScale = Math.max(0.2, dpr / referenceDpr);
 
-  let viewW = Math.floor(window.visualViewport?.width || window.innerWidth);
-  let viewH = Math.floor(window.visualViewport?.height || window.innerHeight);
+  const viewW = Math.floor(window.visualViewport?.width || window.innerWidth);
+  const viewH = Math.floor(window.visualViewport?.height || window.innerHeight);
 
   const targetW = Math.max(1, Math.floor(viewW * dpr));
   const targetH = Math.max(1, Math.floor(viewH * dpr));
+  const nextKey = `${targetW}x${targetH}@${dpr.toFixed(3)}`;
+
+  W = targetW;
+  H = targetH;
+
+  if (
+    !force &&
+    nextKey === lastCanvasKey &&
+    cv.width === targetW &&
+    cv.height === targetH
+  ) {
+    return;
+  }
+  lastCanvasKey = nextKey;
 
   cv.width = targetW;
   cv.height = targetH;
@@ -1989,9 +2122,6 @@ function applyCanvasResolution(force = false) {
   cv.style.right = "0";
   cv.style.bottom = "0";
   cv.style.position = "absolute";
-
-  W = targetW;
-  H = targetH;
 
   const ctx = cv.getContext("2d", { alpha: true });
   if (ctx) {
@@ -2004,28 +2134,28 @@ function applyCanvasResolution(force = false) {
 
 function resize() {
   setAppHeight();
-
-  // 初期化時・リサイズ時に複数回実行
   applyCanvasResolution();
-  setTimeout(() => applyCanvasResolution(true), 150);
   invalidateRender(3);
-
   recenterFloatingUiAfterResize();
 
   requestAnimationFrame(() => {
     calculateUIHeights();
-    if (state.mode === "monitor") drawMonitor();
+    clampVideoContainerToViewport(els.videoContainer);
+    if (state.mode === 6) drawMonitor();
   });
 }
 
 function updatePlaylistOffsets() {
   const topBar = document.querySelector(".top-bar");
-  const controlsBar = document.querySelector(".controls-bar");
-  if (!topBar || !controlsBar) return;
+  if (!topBar) return;
 
   const topPx = Math.ceil(topBar.getBoundingClientRect().bottom + 8);
-  const controlsTop = controlsBar.getBoundingClientRect().top;
-  const maxHeight = Math.max(0, Math.floor(controlsTop - topPx - 8));
+  const viewH = Math.floor(
+    window.visualViewport?.height || window.innerHeight,
+  );
+  // 下部の再生コントロールと重なってよいので、画面下まで使う。
+  // 横画面でも一覧が極端に低くならないよう最低限の高さを確保する。
+  const maxHeight = Math.max(180, viewH - topPx - 12);
 
   document.documentElement.style.setProperty("--playlist-top", `${topPx}px`);
   document.documentElement.style.setProperty(
@@ -2074,17 +2204,22 @@ function calculateUIHeights() {
 function applyUiScale(reflow = true) {
   const raw = Number(state.settings.uiScalePercent);
   const percent = Number.isFinite(raw)
-    ? Math.min(130, Math.max(80, raw))
+    ? Math.min(130, Math.max(70, raw))
     : 100;
   document.documentElement.style.setProperty(
     "--ui-scale",
     String(percent / 100),
   );
+  // 大きいUIスケールでは下部コントロールが横に溢れないよう、
+  // 狭い画面では縦積みレイアウトへ切り替える。
+  document.body.classList.toggle("ui-scale-large", percent >= 120);
 
   if (!reflow) return;
+  // UIの大きさ変更はCanvasの解像度には影響しない。
+  // バーの高さ再計算と再描画だけ行い、Canvasの再確保は走らせない。
   requestAnimationFrame(() => {
     calculateUIHeights();
-    resize();
+    invalidateRender(2);
   });
 }
 
@@ -2270,7 +2405,9 @@ function applyQualityPreset(nextFft) {
     state.analyser.fftSize = state.settings.fftSize;
     state.bufLen = state.analyser.frequencyBinCount;
     state.freqData = new Uint8Array(state.bufLen);
-    state.timeData = new Uint8Array(state.bufLen);
+    // 時間波形は fftSize 全体を使う（Waveの時間幅設定で表示範囲を変える）
+    state.timeBufLen = state.analyser.fftSize;
+    state.timeData = new Uint8Array(state.timeBufLen);
   }
   if (els.barCountSelect) els.barCountSelect.value = state.settings.barCount;
 }
@@ -2848,7 +2985,7 @@ function setupSettingsInputs() {
   const uiScaleSlider = $("uiScaleSlider");
   if (uiScaleSlider) {
     uiScaleSlider.oninput = (e) => {
-      const percent = Math.min(130, Math.max(80, +e.target.value || 100));
+      const percent = Math.min(130, Math.max(70, +e.target.value || 100));
       setSetting("uiScalePercent", percent);
       const valueEl = $("uiScaleValue");
       if (valueEl) valueEl.textContent = `${percent}%`;
@@ -2861,6 +2998,39 @@ function setupSettingsInputs() {
       if (uiScaleSlider) uiScaleSlider.value = "100";
       const valueEl = $("uiScaleValue");
       if (valueEl) valueEl.textContent = "100%";
+    };
+  }
+  const waveWidthSlider = $("waveWidthSlider");
+  if (waveWidthSlider) {
+    waveWidthSlider.oninput = (e) => {
+      const width = Math.min(10, Math.max(1, +e.target.value || 3));
+      setSetting("waveLineWidth", width);
+      const valueEl = $("waveWidthValue");
+      if (valueEl) valueEl.textContent = String(width);
+    };
+  }
+  const waveTimeSpanSlider = $("waveTimeSpanSlider");
+  if (waveTimeSpanSlider) {
+    waveTimeSpanSlider.oninput = (e) => {
+      const span = Math.min(
+        200,
+        Math.max(50, Math.round((+e.target.value || 100) / 10) * 10),
+      );
+      setSetting("waveTimeSpanPercent", span);
+      const valueEl = $("waveTimeSpanValue");
+      if (valueEl) valueEl.textContent = `${span}%`;
+    };
+  }
+  const centerScaleSlider = $("centerScaleSlider");
+  if (centerScaleSlider) {
+    centerScaleSlider.oninput = (e) => {
+      const percent = Math.min(
+        200,
+        Math.max(50, Math.round((+e.target.value || 100) / 5) * 5),
+      );
+      setSetting("centerScalePercent", percent);
+      const valueEl = $("centerScaleValue");
+      if (valueEl) valueEl.textContent = `${percent}%`;
     };
   }
   const sensitivitySlider = $("sensitivitySlider");
@@ -3316,9 +3486,39 @@ function applySettingsToUI(source) {
   $("smoothingValue").textContent = s.smoothing.toFixed(2);
   const uiScaleSlider = $("uiScaleSlider");
   if (uiScaleSlider) {
-    const percent = Math.min(130, Math.max(80, Number(s.uiScalePercent) || 100));
+    const percent = Math.min(130, Math.max(70, Number(s.uiScalePercent) || 100));
     uiScaleSlider.value = String(percent);
     const valueEl = $("uiScaleValue");
+    if (valueEl) valueEl.textContent = `${percent}%`;
+  }
+  const waveWidthSlider = $("waveWidthSlider");
+  if (waveWidthSlider) {
+    const width = Math.min(
+      10,
+      Math.max(1, Number(s.waveLineWidth) || 3),
+    );
+    waveWidthSlider.value = String(width);
+    const valueEl = $("waveWidthValue");
+    if (valueEl) valueEl.textContent = String(width);
+  }
+  const waveTimeSpanSlider = $("waveTimeSpanSlider");
+  if (waveTimeSpanSlider) {
+    const span = Math.min(
+      200,
+      Math.max(50, Number(s.waveTimeSpanPercent) || 100),
+    );
+    waveTimeSpanSlider.value = String(span);
+    const valueEl = $("waveTimeSpanValue");
+    if (valueEl) valueEl.textContent = `${span}%`;
+  }
+  const centerScaleSlider = $("centerScaleSlider");
+  if (centerScaleSlider) {
+    const percent = Math.min(
+      200,
+      Math.max(50, Number(s.centerScalePercent) || 100),
+    );
+    centerScaleSlider.value = String(percent);
+    const valueEl = $("centerScaleValue");
     if (valueEl) valueEl.textContent = `${percent}%`;
   }
   $("sensitivitySlider").value = s.sensitivity;
@@ -3440,7 +3640,8 @@ function applyRuntimeSettings() {
       state.analyser.fftSize = state.settings.fftSize;
       state.bufLen = state.analyser.frequencyBinCount;
       state.freqData = new Uint8Array(state.bufLen);
-      state.timeData = new Uint8Array(state.bufLen);
+      state.timeBufLen = state.analyser.fftSize;
+      state.timeData = new Uint8Array(state.timeBufLen);
     }
     applySensitivityToAnalyser();
   }
@@ -3522,6 +3723,10 @@ function closeSettings() {
  * Androidの戻るボタン用。開いているUIを閉じた場合に true を返す。
  */
 function handleAndroidBack() {
+  if (state.deviceMusicOpen) {
+    closeDeviceMusicPicker();
+    return true;
+  }
   if (state.settingsOpen) {
     closeSettings();
     return true;
@@ -3771,7 +3976,8 @@ function initAudioContext() {
     setupBalanceNodes();
     state.bufLen = state.analyser.frequencyBinCount;
     state.freqData = new Uint8Array(state.bufLen);
-    state.timeData = new Uint8Array(state.bufLen);
+    state.timeBufLen = state.analyser.fftSize;
+    state.timeData = new Uint8Array(state.timeBufLen);
   }
   if (state.audioCtx.state === "suspended") state.audioCtx.resume();
 }
@@ -4114,6 +4320,10 @@ function clearPlaybackState() {
   }
 }
 
+function cancelPlaybackRestore() {
+  state.restoreToken++;
+}
+
 async function restorePlaybackState() {
   if (!state.settings.resumePlayback || state.playlist.length === 0) return;
 
@@ -4145,8 +4355,14 @@ async function restorePlaybackState() {
   renderPlaylist();
   ensureTrackMetadata(track);
 
+  const restoreToken = ++state.restoreToken;
+
   try {
     const url = await ensureUrlForTrack(track);
+    // ユーザーが先に再生を始めた場合は、復元処理で audio.src を
+    // 上書きしない（再生直後に止まる原因になる）。
+    if (restoreToken !== state.restoreToken || state.isPlaying) return;
+
     state.isRestoringPlayback = true;
     audio.src = url;
     audio.load();
@@ -4154,6 +4370,8 @@ async function restorePlaybackState() {
     updateVideoVisibility();
 
     const applyPosition = () => {
+      audio.removeEventListener("loadedmetadata", applyPosition);
+      if (restoreToken !== state.restoreToken) return;
       state.isRestoringPlayback = false;
       const duration = Number.isFinite(audio.duration) ? audio.duration : 0;
       const maxPosition = duration > 0 ? Math.max(0, duration - 0.5) : 0;
@@ -4166,7 +4384,6 @@ async function restorePlaybackState() {
       }
       updateTimeDisplay();
       if (els.seekBar) els.seekBar.value = audio.currentTime;
-      audio.removeEventListener("loadedmetadata", applyPosition);
     };
 
     if (audio.readyState >= 1) {
@@ -4182,7 +4399,9 @@ async function restorePlaybackState() {
       2500,
     );
   } catch (e) {
-    state.isRestoringPlayback = false;
+    if (restoreToken === state.restoreToken) {
+      state.isRestoringPlayback = false;
+    }
     console.warn("Failed to restore playback position:", e);
   }
 }
@@ -4194,8 +4413,15 @@ function togglePlay() {
     playTrack(0);
     return;
   }
+  // 起動時の復元処理中などで音源がまだセットされていない場合は、
+  // 現在の曲を通常の再生処理で読み込み直す。
+  if (!audio.src) {
+    playTrack(state.currentIndex);
+    return;
+  }
   if (isToggling) return; // 連打防止
 
+  cancelPlaybackRestore();
   isToggling = true;
   initAudioContext();
 
@@ -4290,6 +4516,7 @@ function prevTrack() {
 
 function playTrack(index) {
   if (index < 0 || index >= state.playlist.length) return;
+  cancelPlaybackRestore();
   clearPlayTimeout();
   state.currentIndex = index;
   const track = state.playlist[index];
@@ -4356,8 +4583,11 @@ function updateVolume() {
   state.settings.volume = +v;
 }
 function onMetadataLoaded() {
-  els.seekBar.max = audio.duration || 0;
+  els.seekBar.max = Number.isFinite(audio.duration) ? audio.duration : 0;
   updateTimeDisplay();
+  // 動画ファイルは再生開始時に duration が未確定なことがある。
+  // メタデータ確定後に通知の再生状態と長さを再同期する。
+  updateMediaSessionPlaybackState(true);
 }
 function updateProgress() {
   if (!isNaN(audio.currentTime)) {
@@ -4602,6 +4832,245 @@ async function handleFiles(files) {
   }, 500);
 }
 
+function isDeviceMusicTrackAdded(item) {
+  if (!item || !item.uri) return true;
+  const localRef = `media:${item.uri}`;
+  return state.playlist.some((track) => track.localRef === localRef);
+}
+
+function getVisibleDeviceMusicTracks() {
+  const query = (state.deviceMusicQuery || "").trim().toLowerCase();
+  const folder = state.deviceMusicFolder || "";
+  const tracks = state.deviceMusicTracks.filter((item) => {
+    if (!item || !item.uri) return false;
+    if (folder) {
+      const itemFolder = item.folder || "";
+      if (
+        folder === DEVICE_MUSIC_UNKNOWN_FOLDER
+          ? itemFolder !== ""
+          : itemFolder !== folder
+      ) {
+        return false;
+      }
+    }
+    if (!query) return true;
+    const haystack = [
+      item.title,
+      item.name,
+      item.artist,
+      item.album,
+      item.folder,
+    ]
+      .filter(Boolean)
+      .join(" ")
+      .toLowerCase();
+    return haystack.includes(query);
+  });
+
+  const sort = state.deviceMusicSort || "title-asc";
+  const [key, direction] = sort.split("-");
+  const multiplier = direction === "desc" ? -1 : 1;
+  const locale = currentLang || undefined;
+  const compareText = (a, b) =>
+    String(a || "").localeCompare(String(b || ""), locale, {
+      sensitivity: "base",
+      numeric: true,
+    });
+  const getTitle = (item) => item.title || item.name || "";
+  const getArtist = (item) => item.artist || "";
+  const getAlbum = (item) => item.album || "";
+
+  return tracks.sort((a, b) => {
+    let diff = 0;
+    if (key === "duration") {
+      diff = (Number(a.durationMs) || 0) - (Number(b.durationMs) || 0);
+    } else if (key === "modified") {
+      diff = (Number(a.dateModifiedMs) || 0) - (Number(b.dateModifiedMs) || 0);
+    } else if (key === "added") {
+      diff = (Number(a.dateAddedMs) || 0) - (Number(b.dateAddedMs) || 0);
+    } else if (key === "artist") {
+      diff = compareText(getArtist(a), getArtist(b));
+    } else if (key === "album") {
+      diff = compareText(getAlbum(a), getAlbum(b));
+    } else {
+      diff = compareText(getTitle(a), getTitle(b));
+    }
+    if (diff === 0) diff = compareText(getTitle(a), getTitle(b));
+    return diff * multiplier;
+  });
+}
+
+function formatDeviceMusicDuration(durationMs) {
+  const seconds = Number(durationMs) / 1000;
+  if (!Number.isFinite(seconds) || seconds <= 0) return "";
+  return formatTime(seconds);
+}
+
+function updateDeviceMusicSelectionUI() {
+  const count = state.deviceMusicSelected.size;
+  if (els.deviceMusicSelectionCount) {
+    els.deviceMusicSelectionCount.textContent = t(
+      "deviceMusic.selectedCount",
+      { count },
+    );
+  }
+  if (els.deviceMusicAddBtn) {
+    els.deviceMusicAddBtn.disabled = count === 0;
+  }
+}
+
+const DEVICE_MUSIC_UNKNOWN_FOLDER = "__unknown__";
+
+function getDeviceMusicFolderLabel(folder) {
+  return folder || t("deviceMusic.unknownFolder");
+}
+
+function populateDeviceMusicFolderOptions() {
+  const select = els.deviceMusicFolderSelect;
+  if (!select) return;
+
+  const counts = new Map();
+  state.deviceMusicTracks.forEach((item) => {
+    const folder = item.folder || "";
+    counts.set(folder, (counts.get(folder) || 0) + 1);
+  });
+
+  const locale = currentLang || undefined;
+  const folders = [...counts.keys()].sort((a, b) => {
+    if (!a) return 1;
+    if (!b) return -1;
+    return a.localeCompare(b, locale, { sensitivity: "base", numeric: true });
+  });
+
+  select.replaceChildren();
+  const allOption = document.createElement("option");
+  allOption.value = "";
+  allOption.textContent = `${t("deviceMusic.allFolders")} (${state.deviceMusicTracks.length})`;
+  select.appendChild(allOption);
+
+  folders.forEach((folder) => {
+    const option = document.createElement("option");
+    option.value = folder || DEVICE_MUSIC_UNKNOWN_FOLDER;
+    option.textContent = `${getDeviceMusicFolderLabel(folder)} (${counts.get(folder)})`;
+    select.appendChild(option);
+  });
+
+  select.value = state.deviceMusicFolder || "";
+}
+
+function renderDeviceMusicList(resetLimit = true) {
+  if (!els.deviceMusicList) return;
+  if (resetLimit) state.deviceMusicRenderLimit = 200;
+
+  const tracks = getVisibleDeviceMusicTracks();
+  const total = tracks.length;
+  const shownTracks = tracks.slice(0, state.deviceMusicRenderLimit);
+  els.deviceMusicList.replaceChildren();
+
+  if (total === 0) {
+    const empty = document.createElement("div");
+    empty.className = "device-music-empty";
+    empty.textContent = t("deviceMusic.noResults");
+    els.deviceMusicList.appendChild(empty);
+    updateDeviceMusicSelectionUI();
+    return;
+  }
+
+  const playlistRefs = new Set(
+    state.playlist.map((track) => track.localRef).filter(Boolean),
+  );
+  const fragment = document.createDocumentFragment();
+  shownTracks.forEach((item) => {
+    const added = playlistRefs.has(`media:${item.uri}`);
+    const label = document.createElement("label");
+    label.className = "device-music-item" + (added ? " added" : "");
+
+    const checkbox = document.createElement("input");
+    checkbox.type = "checkbox";
+    checkbox.dataset.deviceMusicUri = item.uri;
+    checkbox.disabled = added;
+    checkbox.checked = !added && state.deviceMusicSelected.has(item.uri);
+
+    const meta = document.createElement("div");
+    meta.className = "device-music-meta";
+
+    const title = document.createElement("span");
+    title.className = "device-music-title";
+    title.textContent = item.title || item.name || t("common.unknown");
+
+    const sub = document.createElement("span");
+    sub.className = "device-music-sub";
+    sub.textContent = [
+      item.artist || "",
+      item.album || "",
+      formatDeviceMusicDuration(item.durationMs),
+      item.folder || "",
+    ]
+      .filter(Boolean)
+      .join(" · ");
+
+    meta.append(title, sub);
+    label.append(checkbox, meta);
+
+    if (added) {
+      const badge = document.createElement("span");
+      badge.className = "device-music-badge";
+      badge.textContent = t("deviceMusic.addedBadge");
+      label.appendChild(badge);
+    }
+
+    fragment.appendChild(label);
+  });
+
+  els.deviceMusicList.appendChild(fragment);
+
+  if (shownTracks.length < total) {
+    const showMore = document.createElement("button");
+    showMore.type = "button";
+    showMore.className = "device-music-show-more";
+    showMore.textContent = t("deviceMusic.showMore");
+    showMore.onclick = () => {
+      state.deviceMusicRenderLimit += 200;
+      renderDeviceMusicList(false);
+    };
+    els.deviceMusicList.appendChild(showMore);
+  }
+
+  updateDeviceMusicSelectionUI();
+}
+
+function openDeviceMusicPicker(tracks) {
+  state.deviceMusicTracks = Array.isArray(tracks) ? tracks : [];
+  state.deviceMusicSelected.clear();
+  state.deviceMusicQuery = "";
+  state.deviceMusicFolder = "";
+  state.deviceMusicSort = "title-asc";
+  state.deviceMusicRenderLimit = 200;
+
+  if (els.deviceMusicSearchInput) els.deviceMusicSearchInput.value = "";
+  if (els.deviceMusicFolderSelect) els.deviceMusicFolderSelect.value = "";
+  if (els.deviceMusicSortSelect) els.deviceMusicSortSelect.value = "title-asc";
+
+  populateDeviceMusicFolderOptions();
+
+  if (els.deviceMusicModal) {
+    els.deviceMusicModal.classList.add("open");
+  }
+  state.deviceMusicOpen = true;
+  renderDeviceMusicList();
+}
+
+function closeDeviceMusicPicker() {
+  if (els.deviceMusicModal) {
+    els.deviceMusicModal.classList.remove("open");
+  }
+  state.deviceMusicOpen = false;
+  state.deviceMusicSelected.clear();
+  state.deviceMusicTracks = [];
+  state.deviceMusicFolder = "";
+  state.deviceMusicRenderLimit = 200;
+}
+
 async function importDeviceMusic() {
   const plugin = getNativeMediaLibraryPlugin();
   if (!plugin || typeof plugin.scan !== "function") {
@@ -4614,47 +5083,16 @@ async function importDeviceMusic() {
   showOverlay(t("overlay.deviceMusicScanning"), 0);
   try {
     const result = await plugin.scan();
-    const tracks = Array.isArray(result?.tracks) ? result.tracks : [];
+    const tracks = Array.isArray(result?.tracks)
+      ? result.tracks.filter((item) => item && item.uri)
+      : [];
     if (tracks.length === 0) {
       showOverlay(t("overlay.deviceMusicNone"));
       return;
     }
 
-    let added = 0;
-    let skipped = 0;
-    for (const item of tracks) {
-      if (!item || !item.uri) continue;
-      const localRef = `media:${item.uri}`;
-      if (state.playlist.some((track) => track.localRef === localRef)) {
-        skipped++;
-        continue;
-      }
-      state.playlist.push({
-        name: item.name || item.title || t("common.unknown"),
-        url: undefined,
-        source: "local",
-        isVideo: false,
-        localRef,
-        meta: {
-          title: item.title || "",
-          artist: item.artist || "",
-          album: item.album || "",
-          durationMs: item.durationMs || 0,
-        },
-        addedOrder: state.addedOrderCounter++,
-      });
-      added++;
-    }
-
-    renderPlaylist();
-    saveSettingsToStorage();
-    if (added > 0) {
-      showOverlay(t("overlay.deviceMusicAdded", { count: added }));
-    } else if (skipped > 0) {
-      showOverlay(t("overlay.deviceMusicAlready"));
-    } else {
-      showOverlay(t("overlay.deviceMusicNone"));
-    }
+    hideOverlay();
+    openDeviceMusicPicker(tracks);
   } catch (e) {
     console.error("Media library scan failed", e);
     const message = String(e?.message || e);
@@ -4665,6 +5103,53 @@ async function importDeviceMusic() {
     }
   } finally {
     state.deviceMusicScanning = false;
+  }
+}
+
+async function addSelectedDeviceMusic() {
+  if (state.deviceMusicSelected.size === 0) return;
+
+  const selected = state.deviceMusicTracks
+    .filter((item) => state.deviceMusicSelected.has(item.uri))
+    .filter((item) => !isDeviceMusicTrackAdded(item));
+
+  let added = 0;
+  let skipped = 0;
+
+  selected.forEach((item) => {
+    const localRef = `media:${item.uri}`;
+    if (state.playlist.some((track) => track.localRef === localRef)) {
+      skipped++;
+      return;
+    }
+    state.playlist.push({
+      name: item.name || item.title || t("common.unknown"),
+      url: undefined,
+      source: "local",
+      isVideo: false,
+      localRef,
+      meta: {
+        title: item.title || "",
+        artist: item.artist || "",
+        album: item.album || "",
+        durationMs: item.durationMs || 0,
+      },
+      addedOrder: state.addedOrderCounter++,
+    });
+    added++;
+  });
+
+  closeDeviceMusicPicker();
+  renderPlaylist();
+  saveSettingsToStorage();
+  updateNextUpText(state.currentIndex);
+
+  if (added > 0) {
+    showOverlay(t("overlay.deviceMusicAdded", { count: added }));
+  } else if (skipped > 0) {
+    showOverlay(t("overlay.deviceMusicAlready"));
+  } else {
+    showOverlay(t("overlay.deviceMusicNone"));
   }
 }
 
@@ -5169,6 +5654,7 @@ function toggleUI() {
   els.uiLayer.classList.toggle("hidden", !state.uiVisible);
 
   if (!state.uiVisible) {
+    if (state.deviceMusicOpen) closeDeviceMusicPicker();
     if (state.settingsOpen) closeSettings();
     if (state.playlistVisible) {
       els.playlistPanel.classList.add("collapsed");
@@ -5190,6 +5676,16 @@ function toggleFullscreen() {
   } else {
     document.exitFullscreen();
   }
+}
+
+function hideOverlay() {
+  if (!els.overlayMsg) return;
+  if (els.overlayMsg.timeout) {
+    clearTimeout(els.overlayMsg.timeout);
+    els.overlayMsg.timeout = null;
+  }
+  els.overlayMsg.classList.remove("fade-out");
+  els.overlayMsg.classList.add("hidden");
 }
 
 function showOverlay(msg, duration = 1200) {
@@ -5878,6 +6374,11 @@ function draw(ts = 0) {
       if (state.settings.mirror) {
         ctx.restore();
       }
+
+      // Bars系の周波数ラベルはミラー変換の外側で描画する（文字を反転させない）
+      if (state.mode === 0 || state.mode === 8) {
+        drawFrequencyLabels(drawH, drawStartY, state.settings.mirror);
+      }
     } finally {
       // 例外が起きても必ずメインのコンテキストへ戻す
       ctx = mainCtx;
@@ -6053,39 +6554,144 @@ function drawBarsFromDisplay(display, colors, maxH, drawH, drawStartY) {
     }
   }
 }
+function getCenterScale() {
+  const raw = Number(state.settings.centerScalePercent);
+  const percent = Number.isFinite(raw)
+    ? Math.min(200, Math.max(50, raw))
+    : 100;
+  return percent / 100;
+}
+
+function formatFrequencyLabel(hz) {
+  if (hz >= 1000) {
+    const k = hz / 1000;
+    return `${Number.isInteger(k) ? k : k.toFixed(1)}k`;
+  }
+  return String(Math.round(hz));
+}
+
+function drawFrequencyLabels(drawH, drawStartY, mirrored = false) {
+  if (!state.settings.showLabels) return;
+
+  const low = Math.max(1, Number(state.settings.lowFreq) || 20);
+  const high = Math.max(low + 1, Number(state.settings.highFreq) || 16000);
+  const px = renderPixelScale;
+  // 下部UIの表示/非表示でラベル位置が動かないよう、
+  // UIの高さ分は常に確保した固定位置に描画する。
+  const viewH = window.visualViewport?.height || window.innerHeight || 0;
+  const uiBottomPx =
+    bottomBarH > 0 && viewH > 0 ? bottomBarH * (H / viewH) : 0;
+  const y = Math.max(
+    drawStartY + 24 * px,
+    drawStartY + drawH - Math.max(4, 5 * px) - uiBottomPx,
+  );
+
+  ctx.save();
+  const gradient = ctx.createLinearGradient(
+    0,
+    y - 24 * px,
+    0,
+    y + 5 * px,
+  );
+  gradient.addColorStop(0, "rgba(0,0,0,0)");
+  gradient.addColorStop(1, "rgba(0,0,0,0.58)");
+  ctx.fillStyle = gradient;
+  ctx.fillRect(0, y - 24 * px, W, 29 * px);
+
+  ctx.font = `${Math.max(9, 10 * px)}px "Roboto Mono", monospace`;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "bottom";
+  ctx.lineWidth = 3 * px;
+  ctx.lineJoin = "round";
+
+  const candidates = [
+    low,
+    50,
+    100,
+    250,
+    500,
+    1000,
+    2000,
+    5000,
+    10000,
+    20000,
+    high,
+  ]
+    .filter((f) => f >= low && f <= high)
+    .sort((a, b) => a - b)
+    .filter((f, i, arr) => i === 0 || f !== arr[i - 1]);
+
+  const minGap = Math.max(38, 48 * px);
+  let lastX = Infinity;
+  candidates.forEach((freq) => {
+    const baseX = ((freq - low) / (high - low)) * W;
+    const x = mirrored ? W - baseX : baseX;
+    if (x < 20 * px || x > W - 20 * px) return;
+    if (Math.abs(x - lastX) < minGap) return;
+    lastX = x;
+    const text = formatFrequencyLabel(freq);
+    ctx.strokeStyle = "rgba(0,0,0,0.8)";
+    ctx.strokeText(text, x, y);
+    ctx.fillStyle = "rgba(255,255,255,0.82)";
+    ctx.fillText(text, x, y);
+  });
+
+  ctx.restore();
+}
+
 function drawWaveform(maxH, drawH, drawStartY) {
+  const timeData = state.timeData;
+  const timeLen = state.timeBufLen || timeData?.length || 0;
+  if (!timeData || timeLen < 2) return;
+
   let startIdx = 0;
-  for (let i = 0; i < state.bufLen - 1; i++) {
-    if (state.timeData[i] < 128 && state.timeData[i + 1] >= 128) {
+  for (let i = 0; i < timeLen - 1; i++) {
+    if (timeData[i] < 128 && timeData[i + 1] >= 128) {
       startIdx = i;
       break;
     }
   }
 
-  // 全サンプル（最大 fftSize/2 点）を結ぶとパス構築が重いので、
-  // 画面幅に対して十分な密度まで間引く（見た目はほぼ変わらない）
-  const total = state.bufLen - startIdx;
+  // 時間幅（50〜200%）。100%で従来と同じ見た目になるよう、
+  // fftSize全体の半分を基準にする。
+  const available = timeLen - startIdx;
+  const spanPercent = Math.min(
+    200,
+    Math.max(50, Number(state.settings.waveTimeSpanPercent) || 100),
+  );
+  const span = Math.max(2, Math.floor(available * (spanPercent / 200)));
+  const endIdx = Math.min(timeLen, startIdx + span);
+  const total = Math.max(1, endIdx - startIdx);
+
+  // 全サンプルを結ぶとパス構築が重いので、画面幅に対して十分な密度まで間引く
   const step = Math.max(1, Math.ceil(total / Math.max(256, W / 2)));
   const slice = W / total;
   const centerY = drawStartY + drawH / 2;
+  const amplitude = maxH * 0.5;
 
   ctx.beginPath();
-  for (let i = startIdx; i < state.bufLen; i += step) {
-    const v = state.timeData[i] / 128 - 1;
-    const y = centerY + v * maxH * 0.5;
+  for (let i = startIdx; i < endIdx; i += step) {
+    const v = timeData[i] / 128 - 1;
+    const y = centerY + v * amplitude;
     i === startIdx ? ctx.moveTo(0, y) : ctx.lineTo((i - startIdx) * slice, y);
   }
   // 間引きで最後のサンプルが落ちた場合は右端まで線をつなぐ
-  const lastIdx = state.bufLen - 1;
+  const lastIdx = endIdx - 1;
   if (lastIdx > startIdx && (lastIdx - startIdx) % step !== 0) {
-    const v = state.timeData[lastIdx] / 128 - 1;
-    ctx.lineTo(W, centerY + v * maxH * 0.5);
+    const v = timeData[lastIdx] / 128 - 1;
+    ctx.lineTo(W, centerY + v * amplitude);
   }
 
   ctx.strokeStyle = state.settings.rainbow
     ? `hsl(${(Date.now() * 0.1) % 360}, 80%, 60%)`
     : state.settings.fixedColor;
-  ctx.lineWidth = 3 * renderPixelScale;
+  const lineWidth = Math.max(
+    0.5,
+    Math.min(20, Number(state.settings.waveLineWidth) || 3),
+  );
+  ctx.lineWidth = lineWidth * renderPixelScale;
+  ctx.lineJoin = "round";
+  ctx.lineCap = "round";
 
   ctx.stroke();
 }
@@ -6134,7 +6740,8 @@ function drawDigitalBlocks(fd, maxH, drawH, drawStartY) {
 function drawCircleFromDisplay(display, colors, maxH, drawH, drawStartY) {
   const cx = W / 2,
     cy = drawStartY + drawH / 2;
-  const r = Math.min(W, drawH) * 0.25;
+  const centerScale = getCenterScale();
+  const r = Math.min(W, drawH) * 0.25 * centerScale;
   const n = display.length;
   const circumference = 2 * Math.PI * r;
   const barW = (circumference / n) * 0.8;
@@ -6170,7 +6777,7 @@ function drawCircleFromDisplay(display, colors, maxH, drawH, drawStartY) {
     );
 
     const v = Math.max(0, display[i]);
-    const len = v * maxH * 0.6;
+    const len = v * maxH * 0.6 * centerScale;
     const color = colors[i];
     ctx.fillStyle = color;
 
@@ -6178,7 +6785,7 @@ function drawCircleFromDisplay(display, colors, maxH, drawH, drawStartY) {
 
     if (state.settings.sandMode) {
       const sandV = state.sandHeights ? state.sandHeights[i] : 0;
-      const sh = sandV * maxH * 0.6; // Circleのバー長さに合わせる
+      const sh = sandV * maxH * 0.6 * centerScale; // Circleのバー長さに合わせる
       if (sh > 0) {
         // 直前のバーで設定した変換をそのまま利用する
         ctx.fillStyle = color;
@@ -6187,7 +6794,7 @@ function drawCircleFromDisplay(display, colors, maxH, drawH, drawStartY) {
         ctx.arc(
           r + sh,
           0,
-          Math.max(1.5 * renderPixelScale, barW * 0.3),
+          Math.max(1.5 * renderPixelScale, barW * 0.3) * centerScale,
           0,
           Math.PI * 2,
         );
@@ -6243,6 +6850,7 @@ function drawGalaxy(fd, drawH, drawStartY) {
   const cx = W / 2,
     cy = drawStartY + drawH / 2;
   const px = renderPixelScale;
+  const centerScale = getCenterScale();
   const bass = fd[0] / 255;
   ctx.save();
   ctx.translate(cx, cy);
@@ -6255,10 +6863,11 @@ function drawGalaxy(fd, drawH, drawStartY) {
       const idx = Math.floor(progress * fd.length);
       const v = fd[idx] / 255;
       const angle = (i / arms) * Math.PI * 2 + progress * Math.PI * 2;
-      const r = progress * Math.min(W, drawH) * 0.4 + bass * 50 * px;
+      const r =
+        (progress * Math.min(W, drawH) * 0.4 + bass * 50 * px) * centerScale;
       const x = Math.cos(angle) * r;
       const y = Math.sin(angle) * r;
-      const size = (v * 10 + 2) * px * (1 - progress * 0.5);
+      const size = (v * 10 + 2) * px * (1 - progress * 0.5) * centerScale;
       ctx.beginPath();
       ctx.arc(x, y, size, 0, Math.PI * 2);
       ctx.fillStyle = getColor(idx, v, fd.length);
@@ -6520,7 +7129,7 @@ function drawMonitor(fd, maxH, drawH, drawStartY) {
 function drawHexagon(fd, drawH, drawStartY) {
   const cx = W / 2,
     cy = drawStartY + drawH / 2;
-  const maxR = Math.min(W, drawH) * 0.4;
+  const maxR = Math.min(W, drawH) * 0.4 * getCenterScale();
   const layers = 10;
   for (let i = 0; i < layers; i++) {
     const idx = Math.floor((i / layers) * fd.length);
@@ -6608,65 +7217,6 @@ if (!window.__audioVisualizerRenderInvalidationInstalled) {
   document.addEventListener("click", invalidate, true);
 }
 
-(() => {
-  if (window.__layoutViewportFixInstalled) return;
-  window.__layoutViewportFixInstalled = true;
-
-  const updateViewportLayout = () => {
-    const vv = window.visualViewport;
-    const width = Math.max(
-      1,
-      Math.round(
-        (vv && vv.width) ||
-          window.innerWidth ||
-          document.documentElement.clientWidth ||
-          0,
-      ),
-    );
-    const height = Math.max(
-      1,
-      Math.round(
-        (vv && vv.height) ||
-          window.innerHeight ||
-          document.documentElement.clientHeight ||
-          0,
-      ),
-    );
-
-    document.documentElement.style.setProperty("--app-width", `${width}px`);
-    document.documentElement.style.setProperty("--app-height", `${height}px`);
-
-    const cv = document.getElementById("cv");
-    if (cv) {
-      // 解像度は applyCanvasResolution に一任する（DPR上限と自動品質調整を反映）
-      if (typeof applyCanvasResolution === "function") {
-        applyCanvasResolution();
-      } else {
-        const dpr = Math.min(1.5, window.devicePixelRatio || 1);
-        cv.width = Math.round(width * dpr);
-        cv.height = Math.round(height * dpr);
-        cv.style.width = "100%";
-        cv.style.height = "100%";
-      }
-    }
-
-    const video = document.getElementById("videoContainer");
-    if (video && !video.classList.contains("background-mode")) {
-      video.style.left = "50%";
-      video.style.transform = "translateX(-50%) translateZ(0)";
-    }
-  };
-
-  let timer = 0;
-  const schedule = () => {
-    clearTimeout(timer);
-    timer = setTimeout(updateViewportLayout, 80);
-  };
-
-  window.addEventListener("resize", schedule, { passive: true });
-  window.addEventListener("orientationchange", schedule, { passive: true });
-  window.addEventListener("pageshow", schedule);
-  document.addEventListener("DOMContentLoaded", schedule, { once: true });
-
-  schedule();
-})();
+// 画面サイズ監視は init() 内の scheduleViewportResize() に一本化した。
+// ここで別の resize ハンドラを登録すると Canvas の再確保が重複するため、
+// 追加のビューポート監視は行わない。

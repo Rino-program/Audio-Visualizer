@@ -9,9 +9,6 @@ import android.content.Context;
 import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
-import android.media.AudioAttributes;
-import android.media.AudioFocusRequest;
-import android.media.AudioManager;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
@@ -59,10 +56,7 @@ public class MediaNotificationPlugin extends Plugin {
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
 
     private NotificationManager notificationManager;
-    private AudioManager audioManager;
     private MediaSessionCompat mediaSession;
-    private AudioFocusRequest audioFocusRequest;
-    private boolean audioFocusRequested = false;
 
     private boolean serviceStarted = false;
     private boolean isPlaying = false;
@@ -75,11 +69,9 @@ public class MediaNotificationPlugin extends Plugin {
     private String lastArtworkData = "";
     private Bitmap artwork = null;
 
-    private final AudioManager.OnAudioFocusChangeListener focusChangeListener = focusChange -> {
-        if (focusChange == AudioManager.AUDIOFOCUS_LOSS || focusChange == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) {
-            handleCommand("pause", -1L);
-        }
-    };
+    // Audio focus is managed by the WebView/Chromium media pipeline.
+    // Requesting focus here as well caused a focus-loss loop where the app
+    // paused its own playback immediately after starting.
 
     public static MediaNotificationPlugin getInstance() {
         return instance;
@@ -89,7 +81,6 @@ public class MediaNotificationPlugin extends Plugin {
     public void load() {
         instance = this;
         notificationManager = (NotificationManager) getContext().getSystemService(Context.NOTIFICATION_SERVICE);
-        audioManager = (AudioManager) getContext().getSystemService(Context.AUDIO_SERVICE);
         createNotificationChannel();
         createMediaSession();
     }
@@ -99,7 +90,6 @@ public class MediaNotificationPlugin extends Plugin {
         if (instance == this) {
             instance = null;
         }
-        abandonAudioFocus();
         stopPlaybackService();
         if (mediaSession != null) {
             mediaSession.setActive(false);
@@ -186,7 +176,6 @@ public class MediaNotificationPlugin extends Plugin {
 
         if (!hasTrack) {
             isPlaying = false;
-            abandonAudioFocus();
             updateMediaSession();
             stopPlaybackService();
             call.resolve();
@@ -196,14 +185,12 @@ public class MediaNotificationPlugin extends Plugin {
         updateMediaSession();
 
         if (isPlaying) {
-            requestAudioFocus();
             if (!serviceStarted) {
                 ensureServiceStarted();
             } else {
                 updateNotification();
             }
         } else {
-            abandonAudioFocus();
             if (serviceStarted) updateNotification();
         }
 
@@ -473,17 +460,14 @@ public class MediaNotificationPlugin extends Plugin {
         mainHandler.post(() -> {
             if ("play".equals(command)) {
                 isPlaying = true;
-                requestAudioFocus();
                 updateMediaSession();
                 updateNotification();
             } else if ("pause".equals(command)) {
                 isPlaying = false;
-                abandonAudioFocus();
                 updateMediaSession();
                 updateNotification();
             } else if ("stop".equals(command)) {
                 isPlaying = false;
-                abandonAudioFocus();
                 updateMediaSession();
                 stopPlaybackService();
             } else if ("seek".equals(command) && seekMs >= 0) {
@@ -499,43 +483,6 @@ public class MediaNotificationPlugin extends Plugin {
             }
             notifyListeners("command", event);
         });
-    }
-
-    private void requestAudioFocus() {
-        if (audioManager == null || audioFocusRequested) return;
-
-        int result;
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            if (audioFocusRequest == null) {
-                audioFocusRequest = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
-                    .setAudioAttributes(
-                        new AudioAttributes.Builder()
-                            .setUsage(AudioAttributes.USAGE_MEDIA)
-                            .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-                            .build()
-                    )
-                    .setOnAudioFocusChangeListener(focusChangeListener, mainHandler)
-                    .build();
-            }
-            result = audioManager.requestAudioFocus(audioFocusRequest);
-        } else {
-            result = audioManager.requestAudioFocus(
-                focusChangeListener,
-                AudioManager.STREAM_MUSIC,
-                AudioManager.AUDIOFOCUS_GAIN
-            );
-        }
-        audioFocusRequested = result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED;
-    }
-
-    private void abandonAudioFocus() {
-        if (audioManager == null || !audioFocusRequested) return;
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && audioFocusRequest != null) {
-            audioManager.abandonAudioFocusRequest(audioFocusRequest);
-        } else {
-            audioManager.abandonAudioFocus(focusChangeListener);
-        }
-        audioFocusRequested = false;
     }
 
     private static String safe(String value) {

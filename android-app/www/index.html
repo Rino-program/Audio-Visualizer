@@ -324,6 +324,134 @@
       </button>
     </div>
 
+    <div id="deviceMusicModal" class="modal">
+      <div class="modal-content device-music-modal glass">
+        <div class="modal-header">
+          <h2 data-i18n="deviceMusic.title">端末の音楽を追加</h2>
+          <button
+            id="closeDeviceMusicBtn"
+            class="close-btn"
+            data-i18n-aria="btn.close"
+            aria-label="閉じる"
+          >
+            ✖
+          </button>
+        </div>
+
+        <div class="device-music-toolbar">
+          <input
+            type="text"
+            id="deviceMusicSearchInput"
+            class="device-music-search-input"
+            data-i18n-placeholder="deviceMusic.search"
+            placeholder="曲名・アーティストで検索..."
+            data-i18n-aria="deviceMusic.searchAria"
+            aria-label="端末の音楽を検索"
+          />
+          <div class="device-music-folder-row">
+            <label for="deviceMusicFolderSelect" data-i18n="deviceMusic.folder"
+              >フォルダ</label
+            >
+            <select id="deviceMusicFolderSelect">
+              <option value="" data-i18n="deviceMusic.allFolders">
+                すべてのフォルダ
+              </option>
+            </select>
+          </div>
+          <div class="device-music-sort-row">
+            <label for="deviceMusicSortSelect" data-i18n="deviceMusic.sort"
+              >並び替え</label
+            >
+            <select id="deviceMusicSortSelect">
+              <option value="title-asc" data-i18n="deviceMusic.sortTitleAsc">
+                曲名 (昇順)
+              </option>
+              <option value="title-desc" data-i18n="deviceMusic.sortTitleDesc">
+                曲名 (降順)
+              </option>
+              <option value="artist-asc" data-i18n="deviceMusic.sortArtistAsc">
+                アーティスト (昇順)
+              </option>
+              <option value="artist-desc" data-i18n="deviceMusic.sortArtistDesc">
+                アーティスト (降順)
+              </option>
+              <option value="album-asc" data-i18n="deviceMusic.sortAlbumAsc">
+                アルバム (昇順)
+              </option>
+              <option value="album-desc" data-i18n="deviceMusic.sortAlbumDesc">
+                アルバム (降順)
+              </option>
+              <option
+                value="duration-asc"
+                data-i18n="deviceMusic.sortDurationAsc"
+              >
+                長さ (短い順)
+              </option>
+              <option
+                value="duration-desc"
+                data-i18n="deviceMusic.sortDurationDesc"
+              >
+                長さ (長い順)
+              </option>
+              <option
+                value="modified-desc"
+                data-i18n="deviceMusic.sortModifiedDesc"
+              >
+                更新日時 (新しい順)
+              </option>
+              <option
+                value="modified-asc"
+                data-i18n="deviceMusic.sortModifiedAsc"
+              >
+                更新日時 (古い順)
+              </option>
+              <option value="added-desc" data-i18n="deviceMusic.sortAddedDesc">
+                追加日時 (新しい順)
+              </option>
+              <option value="added-asc" data-i18n="deviceMusic.sortAddedAsc">
+                追加日時 (古い順)
+              </option>
+            </select>
+          </div>
+          <div class="device-music-selection-actions">
+            <button
+              type="button"
+              id="deviceMusicSelectAllBtn"
+              class="mini-btn"
+              data-i18n="deviceMusic.selectAll"
+            >
+              すべて選択
+            </button>
+            <button
+              type="button"
+              id="deviceMusicClearBtn"
+              class="mini-btn"
+              data-i18n="deviceMusic.clearSelection"
+            >
+              選択解除
+            </button>
+          </div>
+        </div>
+
+        <div id="deviceMusicList" class="device-music-list"></div>
+
+        <div class="modal-footer device-music-footer">
+          <span id="deviceMusicSelectionCount" class="device-music-count">
+            0曲選択中
+          </span>
+          <button
+            type="button"
+            id="deviceMusicAddBtn"
+            class="action-btn primary"
+            disabled
+            data-i18n="deviceMusic.addSelected"
+          >
+            選択した曲を追加
+          </button>
+        </div>
+      </div>
+    </div>
+
     <div id="settingsModal" class="modal">
       <div class="modal-content glass">
         <div class="modal-header">
@@ -372,8 +500,8 @@
 
         <div class="tab-content active" id="tab-display">
           <p style="font-size: 0.6rem; color: var(--text-muted); margin: 0">
-            <span data-i18n="version.prefix">バージョン</span>: v1.2.0
-            <span data-i18n="version.code">バージョンコード</span>: 19
+            <span data-i18n="version.prefix">バージョン</span>: v1.2.1
+            <span data-i18n="version.code">バージョンコード</span>: 20
           </p>
           <div class="settings-section-title" data-i18n="section.system">
             システム / System
@@ -410,7 +538,7 @@
               <input
                 type="range"
                 id="uiScaleSlider"
-                min="80"
+                min="70"
                 max="130"
                 step="5"
                 value="100"
@@ -460,6 +588,66 @@
               />
               <span id="sensitivityValue">1.0</span>
             </div>
+          </div>
+          <div class="setting-item">
+            <label for="waveWidthSlider" data-i18n="label.waveWidth"
+              >Waveの線の太さ</label
+            >
+            <div class="range-wrapper">
+              <input
+                type="range"
+                id="waveWidthSlider"
+                min="1"
+                max="10"
+                step="0.5"
+                value="3"
+                data-i18n-aria="aria.waveWidth"
+                aria-label="Waveの線の太さ"
+              />
+              <span id="waveWidthValue">3</span>
+            </div>
+          </div>
+          <div class="setting-item">
+            <label for="waveTimeSpanSlider" data-i18n="label.waveTimeSpan"
+              >Waveの時間幅</label
+            >
+            <div class="range-wrapper">
+              <input
+                type="range"
+                id="waveTimeSpanSlider"
+                min="50"
+                max="200"
+                step="10"
+                value="100"
+                data-i18n-aria="aria.waveTimeSpan"
+                aria-label="Waveの時間幅"
+              />
+              <span id="waveTimeSpanValue">100%</span>
+            </div>
+            <p class="hint" data-i18n="hint.waveTimeSpan">
+              100%が標準です。値を大きくすると長い時間範囲、小さくすると短い時間範囲を表示します。
+            </p>
+          </div>
+          <div class="setting-item">
+            <label for="centerScaleSlider" data-i18n="label.centerScale"
+              >中央ビジュアライザーの大きさ</label
+            >
+            <div class="range-wrapper">
+              <input
+                type="range"
+                id="centerScaleSlider"
+                min="50"
+                max="200"
+                step="5"
+                value="100"
+                data-i18n-aria="aria.centerScale"
+                aria-label="中央ビジュアライザーの大きさ"
+              />
+              <span id="centerScaleValue">100%</span>
+            </div>
+            <p class="hint" data-i18n="hint.centerScale">
+              Circle / Galaxy / Hexagon の大きさを変更します。
+            </p>
           </div>
           <div class="setting-item" style="display: none">
             <label data-i18n="label.fftQuality"
