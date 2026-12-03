@@ -1,0 +1,10 @@
+v1.2.1 main updates:
+
+- Text/UI size now scales frames and buttons from 70% to 130%
+- Device music is added by selection with search, folder filter, and sorting
+- Measures against playback stopping immediately; fixed notification icon switching
+- Improved background playback for video files
+- Added Bars frequency labels, Wave thickness/time span, and center size settings
+- Improved landscape and modal layouts
+
+Full changelog: https://github.com/Rino-program/Audio-Visualizer/blob/main/changelog_MD/en-US/20.md

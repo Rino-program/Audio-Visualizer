@@ -2,7 +2,7 @@ Audio Visualizer is an Android app for playing local audio and video files while
 
 Features:
  - Local audio and video playback
- - Bulk import from the device music library (MediaStore)
+ - Device music library import with search, folder filter, and sorting
  - Title, artist, and album art display
  - Background playback with notification, lock-screen, and headset controls
  - Restore the last track and playback position
@@ -11,7 +11,7 @@ Features:
  - Real-time microphone input visualization
  - 8-band equalizer and playback settings persistence
  - Video display options: audio only / window / background
- - Adjustable text and UI size from 80% to 130%
+ - Adjustable text and UI size, including frames and buttons, from 70% to 130%
  - Offline design without Google services
 
 Note: Video export and recording are not supported yet.
