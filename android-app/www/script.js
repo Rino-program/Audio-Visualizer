@@ -6576,15 +6576,9 @@ function drawFrequencyLabels(drawH, drawStartY, mirrored = false) {
   const low = Math.max(1, Number(state.settings.lowFreq) || 20);
   const high = Math.max(low + 1, Number(state.settings.highFreq) || 16000);
   const px = renderPixelScale;
-  // 下部UIの表示/非表示でラベル位置が動かないよう、
-  // UIの高さ分は常に確保した固定位置に描画する。
-  const viewH = window.visualViewport?.height || window.innerHeight || 0;
-  const uiBottomPx =
-    bottomBarH > 0 && viewH > 0 ? bottomBarH * (H / viewH) : 0;
-  const y = Math.max(
-    drawStartY + 24 * px,
-    drawStartY + drawH - Math.max(4, 5 * px) - uiBottomPx,
-  );
+  // ラベルは常に画面下端へ固定する。
+  // 下部UI表示時はUIの背後に隠れるが、位置そのものは動かさない。
+  const y = drawStartY + drawH - Math.max(4, 5 * px);
 
   ctx.save();
   const gradient = ctx.createLinearGradient(
