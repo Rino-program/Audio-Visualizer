@@ -2150,9 +2150,7 @@ function updatePlaylistOffsets() {
   if (!topBar) return;
 
   const topPx = Math.ceil(topBar.getBoundingClientRect().bottom + 8);
-  const viewH = Math.floor(
-    window.visualViewport?.height || window.innerHeight,
-  );
+  const viewH = Math.floor(window.visualViewport?.height || window.innerHeight);
   // 下部の再生コントロールと重なってよいので、画面下まで使う。
   // 横画面でも一覧が極端に低くならないよう最低限の高さを確保する。
   const maxHeight = Math.max(180, viewH - topPx - 12);
@@ -2203,9 +2201,7 @@ function calculateUIHeights() {
 // ============== SETTINGS ==============
 function applyUiScale(reflow = true) {
   const raw = Number(state.settings.uiScalePercent);
-  const percent = Number.isFinite(raw)
-    ? Math.min(130, Math.max(70, raw))
-    : 100;
+  const percent = Number.isFinite(raw) ? Math.min(130, Math.max(70, raw)) : 100;
   document.documentElement.style.setProperty(
     "--ui-scale",
     String(percent / 100),
@@ -2355,7 +2351,8 @@ function rebuildLibraryFromPlaylist() {
   state.playlist.forEach((t) => {
     if (!t || !t.localRef) return;
     // MediaStore / file-picker URIs are references, not files stored by the app.
-    if (t.localRef.startsWith("uri:") || t.localRef.startsWith("media:")) return;
+    if (t.localRef.startsWith("uri:") || t.localRef.startsWith("media:"))
+      return;
     refs.add(t.localRef);
     if (!library[t.localRef]) {
       upsertLibraryEntry({
@@ -2806,7 +2803,8 @@ async function loadPlaylistFromStorage() {
     if (source === "local") {
       const localRef = typeof item.localRef === "string" ? item.localRef : null;
       const legacyPath = typeof item.path === "string" ? item.path : null;
-      const meta = item.meta && typeof item.meta === "object" ? item.meta : null;
+      const meta =
+        item.meta && typeof item.meta === "object" ? item.meta : null;
 
       if (localRef && localRef.startsWith("media:")) {
         const uri = localRef.slice("media:".length);
@@ -3486,17 +3484,17 @@ function applySettingsToUI(source) {
   $("smoothingValue").textContent = s.smoothing.toFixed(2);
   const uiScaleSlider = $("uiScaleSlider");
   if (uiScaleSlider) {
-    const percent = Math.min(130, Math.max(70, Number(s.uiScalePercent) || 100));
+    const percent = Math.min(
+      130,
+      Math.max(70, Number(s.uiScalePercent) || 100),
+    );
     uiScaleSlider.value = String(percent);
     const valueEl = $("uiScaleValue");
     if (valueEl) valueEl.textContent = `${percent}%`;
   }
   const waveWidthSlider = $("waveWidthSlider");
   if (waveWidthSlider) {
-    const width = Math.min(
-      10,
-      Math.max(1, Number(s.waveLineWidth) || 3),
-    );
+    const width = Math.min(10, Math.max(1, Number(s.waveLineWidth) || 3));
     waveWidthSlider.value = String(width);
     const valueEl = $("waveWidthValue");
     if (valueEl) valueEl.textContent = String(width);
@@ -4339,7 +4337,9 @@ async function restorePlaybackState() {
 
   let index = -1;
   if (saved.localRef) {
-    index = state.playlist.findIndex((track) => track.localRef === saved.localRef);
+    index = state.playlist.findIndex(
+      (track) => track.localRef === saved.localRef,
+    );
   }
   if (index < 0 && saved.name) {
     index = state.playlist.findIndex((track) => track.name === saved.name);
@@ -4909,10 +4909,9 @@ function formatDeviceMusicDuration(durationMs) {
 function updateDeviceMusicSelectionUI() {
   const count = state.deviceMusicSelected.size;
   if (els.deviceMusicSelectionCount) {
-    els.deviceMusicSelectionCount.textContent = t(
-      "deviceMusic.selectedCount",
-      { count },
-    );
+    els.deviceMusicSelectionCount.textContent = t("deviceMusic.selectedCount", {
+      count,
+    });
   }
   if (els.deviceMusicAddBtn) {
     els.deviceMusicAddBtn.disabled = count === 0;
@@ -6556,9 +6555,7 @@ function drawBarsFromDisplay(display, colors, maxH, drawH, drawStartY) {
 }
 function getCenterScale() {
   const raw = Number(state.settings.centerScalePercent);
-  const percent = Number.isFinite(raw)
-    ? Math.min(200, Math.max(50, raw))
-    : 100;
+  const percent = Number.isFinite(raw) ? Math.min(200, Math.max(50, raw)) : 100;
   return percent / 100;
 }
 
@@ -6579,20 +6576,14 @@ function drawFrequencyLabels(drawH, drawStartY, mirrored = false) {
   // 下部UIの表示/非表示でラベル位置が動かないよう、
   // UIの高さ分は常に確保した固定位置に描画する。
   const viewH = window.visualViewport?.height || window.innerHeight || 0;
-  const uiBottomPx =
-    bottomBarH > 0 && viewH > 0 ? bottomBarH * (H / viewH) : 0;
+  const uiBottomPx = bottomBarH > 0 && viewH > 0 ? bottomBarH * (H / viewH) : 0;
   const y = Math.max(
     drawStartY + 24 * px,
     drawStartY + drawH - Math.max(4, 5 * px) - uiBottomPx,
   );
 
   ctx.save();
-  const gradient = ctx.createLinearGradient(
-    0,
-    y - 24 * px,
-    0,
-    y + 5 * px,
-  );
+  const gradient = ctx.createLinearGradient(0, y - 24 * px, 0, y + 5 * px);
   gradient.addColorStop(0, "rgba(0,0,0,0)");
   gradient.addColorStop(1, "rgba(0,0,0,0.58)");
   ctx.fillStyle = gradient;

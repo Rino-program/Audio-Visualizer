@@ -42,9 +42,7 @@
 
   /* UIスケールに合わせて余白も拡大縮小する */
   --ui-pad: calc(clamp(12px, 2.2vw, 20px) * var(--ui-scale, 1));
-  --ui-pad-compact: calc(
-    clamp(10px, 1.6vw, 16px) * var(--ui-scale, 1)
-  );
+  --ui-pad-compact: calc(clamp(10px, 1.6vw, 16px) * var(--ui-scale, 1));
   --ui-pad-mobile: calc(12px * var(--ui-scale, 1));
   --ui-gap: calc(clamp(10px, 1.6vw, 16px) * var(--ui-scale, 1));
   --ui-gap-tight: calc(clamp(8px, 1.2vw, 12px) * var(--ui-scale, 1));
@@ -932,7 +930,10 @@ select option {
   left: calc(1.25rem + var(--safe-left));
   width: 25rem;
   max-width: calc(100vw - 2.5rem - var(--safe-left) - var(--safe-right));
-  max-height: var(--playlist-max-height, calc(var(--app-height, 100vh) - 3.75rem));
+  max-height: var(
+    --playlist-max-height,
+    calc(var(--app-height, 100vh) - 3.75rem)
+  );
   min-height: 11.25rem;
   border-radius: var(--radius-lg);
   display: flex;
