@@ -2068,6 +2068,8 @@ const MAX_RENDER_DPR = 2.5;
 // 内部解像度に応じた固定ピクセル値の補正係数（2.5を従来の基準とする）。
 // これにより解像度を下げてもバーの太さ・砂粒の大きさなどは見た目が変わらない。
 let renderPixelScale = 1;
+// 内部Canvasピクセル / CSSピクセル。文字サイズを画面サイズやDPRに依存させないために使う。
+let renderCssScale = 1;
 // 自動品質調整のスケール（0.6〜1.0）。重い端末では自動で解像度を落とす。
 let renderQualityScale = 1;
 // 明示的な再描画要求（設定変更・シークなど）の残りフレーム数
@@ -2094,6 +2096,7 @@ function applyCanvasResolution(force = false) {
   // 旧実装（min(2.5, devicePixelRatio)）と同じ見た目になるよう補正する
   const referenceDpr = Math.min(MAX_RENDER_DPR, deviceDpr);
   renderPixelScale = Math.max(0.2, dpr / referenceDpr);
+  renderCssScale = Math.max(0.5, dpr);
 
   const viewW = Math.floor(window.visualViewport?.width || window.innerWidth);
   const viewH = Math.floor(window.visualViewport?.height || window.innerHeight);
@@ -6558,28 +6561,34 @@ function getVideoStartOffset() {
 // Modes (updated bars/circle to use display & sand)
 function drawBarsFromDisplay(display, colors, maxH, drawH, drawStartY) {
   const n = display.length;
-  const px = renderPixelScale;
+  // 内部解像度ではなくCSSピクセル基準にして、端末や画面サイズで
+  // バーの見え方が変わりすぎないようにする。
+  const px = renderCssScale;
   const bw = W / n;
   const sandMode = !!state.settings.sandMode;
   const sandHeights = state.sandHeights;
   // バー本数が多い場合は空白を減らす（128本以上で調整開始）
-  // 内部解像度が変わっても見た目の太さが変わらないよう px で補正する
   const gap =
     (n >= 256 ? Math.max(0.5, 2 - (n - 256) / 256) : n >= 128 ? 1.5 : 2) * px;
+  // 狭い画面で高本数にしたときもバーが消えないよう、最低1 CSS pxを確保する。
+  const barWidth = Math.max(px, bw - gap);
+  const offsetX = (bw - barWidth) / 2;
+
   for (let i = 0; i < n; i++) {
     let v = Math.max(0, display[i]);
     v = Math.pow(v, 1.15); // ★ 低レベル強調でピークが目立つように
     const h = v * maxH;
     const color = colors[i];
+    const x = i * bw + offsetX;
 
     ctx.fillStyle = color;
-    ctx.fillRect(i * bw + gap / 2, drawStartY + drawH - h, bw - gap, h);
+    ctx.fillRect(x, drawStartY + drawH - h, barWidth, h);
 
     // ピーク強調（オプション）
     if (v > 0.7) {
       ctx.fillStyle = "#ffffff";
       ctx.globalAlpha = 0.4;
-      ctx.fillRect(i * bw + gap / 2, drawStartY + drawH - h, bw - gap, 4 * px); // トップライン
+      ctx.fillRect(x, drawStartY + drawH - h, barWidth, 4 * px); // トップライン
       ctx.globalAlpha = visualizerBaseAlpha;
     }
     // sand marker: use same color as bar
@@ -6590,7 +6599,7 @@ function drawBarsFromDisplay(display, colors, maxH, drawH, drawStartY) {
         ctx.fillStyle = color;
         ctx.globalAlpha = 0.6;
         const y = drawStartY + drawH - sh;
-        ctx.fillRect(i * bw + gap / 2, y - 2 * px, bw - gap, 4 * px);
+        ctx.fillRect(x, y - 2 * px, barWidth, 4 * px);
         ctx.globalAlpha = visualizerBaseAlpha;
       }
     }
@@ -6617,7 +6626,8 @@ function drawFrequencyLabels(drawH, drawStartY, mirrored = false) {
 
   const low = Math.max(1, Number(state.settings.lowFreq) || 20);
   const high = Math.max(low + 1, Number(state.settings.highFreq) || 16000);
-  const px = renderPixelScale;
+  // CSSピクセル基準にして、端末のDPRや画面サイズで文字サイズが変わらないようにする。
+  const px = renderCssScale;
   // ラベルは常に画面下端へ固定する。
   // 下部UI表示時はUIの背後に隠れるが、位置そのものは動かさない。
   const y = drawStartY + drawH - Math.max(4, 5 * px);
@@ -6634,10 +6644,10 @@ function drawFrequencyLabels(drawH, drawStartY, mirrored = false) {
   ctx.fillStyle = gradient;
   ctx.fillRect(0, y - 24 * px, W, 29 * px);
 
-  ctx.font = `${Math.max(9, 10 * px)}px "Roboto Mono", monospace`;
+  ctx.font = `${Math.max(8, 9 * px)}px "Roboto Mono", monospace`;
   ctx.textAlign = "center";
   ctx.textBaseline = "bottom";
-  ctx.lineWidth = 3 * px;
+  ctx.lineWidth = 2 * px;
   ctx.lineJoin = "round";
 
   const candidates = [
@@ -7189,17 +7199,19 @@ function drawHexagon(fd, drawH, drawStartY) {
 }
 function drawMirrorBars(fd, maxH, drawH, drawStartY) {
   const n = fd.length;
-  const px = renderPixelScale;
+  const px = renderCssScale;
   const bw = W / n;
-  const inset = Math.max(0.5, px);
+  const inset = 0.5 * px;
+  const barWidth = Math.max(px, bw - inset * 2);
   const cy = drawStartY + drawH / 2;
   for (let i = 0; i < n; i++) {
     const v = fd[i] / 255;
     const h = v * maxH * 0.5;
     const color = getColor(i, v, n);
+    const x = i * bw + (bw - barWidth) / 2;
     ctx.fillStyle = color;
-    ctx.fillRect(i * bw + inset, cy - h, Math.max(0.5, bw - inset * 2), h);
-    ctx.fillRect(i * bw + inset, cy, Math.max(0.5, bw - inset * 2), h);
+    ctx.fillRect(x, cy - h, barWidth, h);
+    ctx.fillRect(x, cy, barWidth, h);
   }
 }
 
