@@ -1487,6 +1487,54 @@ select option {
   cursor: not-allowed;
 }
 
+.settings-transfer-actions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+}
+
+.settings-transfer-actions .action-btn {
+  flex: 1 1 100px;
+  max-width: none;
+}
+
+.settings-transfer-text {
+  width: 100%;
+  min-height: 100px;
+  margin-top: 8px;
+  padding: 8px;
+  background: rgba(0, 0, 0, 0.3);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-sm);
+  color: var(--text-main);
+  font-family: "Roboto Mono", monospace;
+  font-size: 0.72rem;
+  line-height: 1.4;
+  resize: vertical;
+  box-sizing: border-box;
+}
+
+.settings-transfer-text:focus {
+  border-color: var(--primary);
+  outline: none;
+}
+
+/* 設定JSONはコピーできるよう、全体の user-select: none を解除する */
+.settings-transfer-text {
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.settings-transfer-status {
+  min-height: 1.2em;
+  margin-left: 0;
+}
+
+.settings-transfer-status.error {
+  color: #f87171;
+}
+
 @media (prefers-reduced-motion: reduce) {
   * {
     transition: none !important;

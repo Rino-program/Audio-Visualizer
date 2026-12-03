@@ -3453,7 +3453,209 @@ function setupSettingsInputs() {
     };
   }
 
+  setupSettingsTransfer();
   setupPresets();
+}
+
+const SETTINGS_TRANSFER_FORMAT = "audio-visualizer-settings";
+const APP_VERSION = "1.2.1";
+
+function buildSettingsTransferText(source) {
+  const settings = source || editableSettings();
+  return JSON.stringify(
+    {
+      format: SETTINGS_TRANSFER_FORMAT,
+      appVersion: APP_VERSION,
+      exportedAt: new Date().toISOString(),
+      settings,
+    },
+    null,
+    2,
+  );
+}
+
+function setSettingsTransferStatus(message, isError = false) {
+  const el = $("settingsTransferStatus");
+  if (!el) return;
+  el.textContent = message || "";
+  el.classList.toggle("error", !!isError);
+}
+
+function exportSettingsToText() {
+  const textarea = $("settingsTransferText");
+  const text = buildSettingsTransferText();
+  if (textarea) {
+    textarea.value = text;
+  }
+  setSettingsTransferStatus(t("overlay.settingsExported"));
+  return text;
+}
+
+async function copySettingsToClipboard() {
+  const textarea = $("settingsTransferText");
+  if (!textarea) return;
+  if (!textarea.value.trim()) exportSettingsToText();
+  try {
+    await navigator.clipboard.writeText(textarea.value);
+  } catch {
+    textarea.focus();
+    textarea.select();
+    document.execCommand("copy");
+  }
+  setSettingsTransferStatus(t("overlay.settingsCopied"));
+}
+
+function downloadSettingsText() {
+  const textarea = $("settingsTransferText");
+  if (!textarea) return;
+  if (!textarea.value.trim()) exportSettingsToText();
+  const blob = new Blob([textarea.value], {
+    type: "text/plain;charset=utf-8",
+  });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  const date = new Date().toISOString().slice(0, 10);
+  anchor.href = url;
+  anchor.download = `audio-visualizer-settings-${date}.txt`;
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  setSettingsTransferStatus(t("overlay.settingsExported"));
+}
+
+function sanitizeImportedSettings(raw) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const source =
+    raw.settings && typeof raw.settings === "object" && !Array.isArray(raw.settings)
+      ? raw.settings
+      : raw;
+  const result = {};
+
+  for (const key of Object.keys(state.settings)) {
+    if (!Object.prototype.hasOwnProperty.call(source, key)) continue;
+    const value = source[key];
+    const current = state.settings[key];
+
+    if (Array.isArray(current)) {
+      if (!Array.isArray(value) || value.length !== current.length) continue;
+      if (key === "eq") {
+        result[key] = value.map((v) =>
+          Number.isFinite(Number(v)) ? Number(v) : 0,
+        );
+      }
+      continue;
+    }
+
+    if (typeof current === "number") {
+      if (Number.isFinite(Number(value))) result[key] = Number(value);
+    } else if (typeof current === "boolean") {
+      if (typeof value === "boolean") result[key] = value;
+    } else if (typeof current === "string") {
+      if (typeof value === "string") result[key] = value;
+    }
+  }
+
+  if (result.language && !languages.includes(result.language)) {
+    delete result.language;
+  }
+  return Object.keys(result).length ? result : null;
+}
+
+function importSettingsFromText(text) {
+  const raw = String(text || "").trim();
+  if (!raw) {
+    setSettingsTransferStatus(t("overlay.settingsImportFailed"), true);
+    return false;
+  }
+
+  let parsed;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    setSettingsTransferStatus(t("overlay.settingsImportFailed"), true);
+    return false;
+  }
+
+  const imported = sanitizeImportedSettings(parsed);
+  if (!imported) {
+    setSettingsTransferStatus(t("overlay.settingsImportFailed"), true);
+    return false;
+  }
+
+  if (settingsDraft) {
+    Object.assign(settingsDraft, imported);
+    applySettingsToUI(settingsDraft);
+    const langSelect = $("langSelect");
+    if (langSelect) langSelect.value = settingsDraft.language || currentLang;
+    setSettingsTransferStatus(t("overlay.settingsImported"));
+    return true;
+  }
+
+  Object.assign(state.settings, imported);
+  if (imported.language && languages.includes(imported.language)) {
+    currentLang = imported.language;
+    localStorage.setItem("app_lang", currentLang);
+  }
+  applyUiScale();
+  applyRuntimeSettings();
+  applySettingsToUI();
+  updateLanguageUI();
+  saveSettingsToStorage();
+  setSettingsTransferStatus(t("overlay.settingsImported"));
+  return true;
+}
+
+function setupSettingsTransfer() {
+  const exportBtn = $("exportSettingsBtn");
+  if (exportBtn) {
+    exportBtn.onclick = () => {
+      exportSettingsToText();
+    };
+  }
+
+  const copyBtn = $("copySettingsBtn");
+  if (copyBtn) {
+    copyBtn.onclick = () => {
+      copySettingsToClipboard();
+    };
+  }
+
+  const downloadBtn = $("downloadSettingsBtn");
+  if (downloadBtn) {
+    downloadBtn.onclick = downloadSettingsText;
+  }
+
+  const importTextBtn = $("importSettingsTextBtn");
+  if (importTextBtn) {
+    importTextBtn.onclick = () => {
+      const textarea = $("settingsTransferText");
+      importSettingsFromText(textarea ? textarea.value : "");
+    };
+  }
+
+  const fileInput = $("settingsImportFile");
+  const importFileBtn = $("importSettingsFileBtn");
+  if (importFileBtn) {
+    importFileBtn.onclick = () => {
+      if (fileInput) fileInput.click();
+    };
+  }
+  if (fileInput) {
+    fileInput.onchange = async (e) => {
+      const file = e.target.files && e.target.files[0];
+      e.target.value = "";
+      if (!file) return;
+      try {
+        const text = await file.text();
+        const textarea = $("settingsTransferText");
+        if (textarea) textarea.value = text;
+        importSettingsFromText(text);
+      } catch {
+        setSettingsTransferStatus(t("overlay.settingsImportFailed"), true);
+      }
+    };
+  }
 }
 
 function setupPresets() {
@@ -6597,10 +6799,10 @@ function drawBarsFromDisplay(display, colors, maxH, drawH, drawStartY) {
       const sh = Math.pow(Math.max(0, sandV), 1.15) * maxH; // Barsの場合
       if (sh > 0) {
         ctx.fillStyle = color;
-        ctx.globalAlpha = 0.6;
+        // 砂の透明度もバー本体と揃える
+        ctx.globalAlpha = visualizerBaseAlpha;
         const y = drawStartY + drawH - sh;
         ctx.fillRect(x, y - 2 * px, barWidth, 4 * px);
-        ctx.globalAlpha = visualizerBaseAlpha;
       }
     }
   }
@@ -6835,7 +7037,8 @@ function drawCircleFromDisplay(display, colors, maxH, drawH, drawStartY) {
       if (sh > 0) {
         // 直前のバーで設定した変換をそのまま利用する
         ctx.fillStyle = color;
-        ctx.globalAlpha = 0.6;
+        // 砂の透明度もバー本体と揃える
+        ctx.globalAlpha = visualizerBaseAlpha;
         ctx.beginPath();
         ctx.arc(
           r + sh,
@@ -6845,7 +7048,6 @@ function drawCircleFromDisplay(display, colors, maxH, drawH, drawStartY) {
           Math.PI * 2,
         );
         ctx.fill();
-        ctx.globalAlpha = visualizerBaseAlpha;
       }
     }
   }

@@ -1603,6 +1603,78 @@
               </button>
             </div>
           </div>
+          <hr style="border-color: var(--glass-border); margin: 20px 0" />
+          <div class="setting-item">
+            <label data-i18n="label.settingsTransfer"
+              >設定の保存 / 読み込み</label
+            >
+            <p class="hint" data-i18n="hint.settingsTransfer">
+              設定をJSON文字列または.txtファイルで保存・読み込みできます。
+            </p>
+            <div class="settings-transfer-actions">
+              <button
+                type="button"
+                id="exportSettingsBtn"
+                class="action-btn"
+                data-i18n="btn.exportSettings"
+              >
+                設定を出力
+              </button>
+              <button
+                type="button"
+                id="copySettingsBtn"
+                class="action-btn"
+                data-i18n="btn.copySettings"
+              >
+                コピー
+              </button>
+              <button
+                type="button"
+                id="downloadSettingsBtn"
+                class="action-btn"
+                data-i18n="btn.downloadSettings"
+              >
+                .txtで保存
+              </button>
+            </div>
+            <textarea
+              id="settingsTransferText"
+              class="settings-transfer-text"
+              data-i18n-placeholder="placeholder.settingsTransfer"
+              placeholder="設定JSONをここに貼り付け..."
+              spellcheck="false"
+            ></textarea>
+            <div class="settings-transfer-actions">
+              <button
+                type="button"
+                id="importSettingsTextBtn"
+                class="action-btn primary"
+                data-i18n="btn.importSettingsText"
+              >
+                この内容を読み込む
+              </button>
+              <button
+                type="button"
+                id="importSettingsFileBtn"
+                class="action-btn"
+                data-i18n="btn.importSettingsFile"
+              >
+                .txtを読み込む
+              </button>
+              <input
+                type="file"
+                id="settingsImportFile"
+                accept=".txt,text/plain,application/json"
+                hidden
+              />
+            </div>
+            <p
+              id="settingsTransferStatus"
+              class="hint settings-transfer-status"
+              role="status"
+              aria-live="polite"
+            ></p>
+          </div>
         </div>
 
         <div class="tab-content" id="tab-storage">
