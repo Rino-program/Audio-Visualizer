@@ -12,6 +12,8 @@ Features:
  - 8-band equalizer and playback settings persistence
  - Video display options: audio only / window / background
  - Adjustable text and UI size, including frames and buttons, from 70% to 130%
+ - Adjustable transparency of the top and bottom UI frames
+ - Settings backup and restore (JSON / .txt)
  - Offline design without Google services
 
 Note: Video export and recording are not supported yet.

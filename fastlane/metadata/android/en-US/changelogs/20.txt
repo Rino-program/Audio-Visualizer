@@ -1,10 +1,9 @@
 v1.2.1 main updates:
 
-- Text/UI size now scales frames and buttons (70-130%)
+- UI size scales frames/buttons (70-130%); added settings backup/restore and UI transparency
 - Device music selection with search, folder filter, and sorting
-- Addressed immediate playback stops; fixed notification icon switching
-- Improved video background playback
+- Fixed immediate playback stops, notification icons, and video background playback
 - Added Bars frequency labels, Wave width/span, and center size settings
-- Improved landscape and modal layouts
+- Improved landscape/modal layouts; fixed microphone permission declaration
 
-Full changelog: https://github.com/Rino-program/Audio-Visualizer/blob/main/changelog_MD/en-US/20.md
+https://github.com/Rino-program/Audio-Visualizer/blob/main/changelog_MD/en-US/20.md

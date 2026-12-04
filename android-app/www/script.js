@@ -1635,13 +1635,17 @@ async function init() {
         e.preventDefault();
         els.volSlider.value = Math.min(1, +els.volSlider.value + 0.1);
         updateVolume();
-        showOverlay("volumeUp", { value: Math.round(audio.volume * 100) });
+        showOverlay(
+          t("overlay.volumeUp", { value: Math.round(audio.volume * 100) }),
+        );
         break;
       case "ArrowDown":
         e.preventDefault();
         els.volSlider.value = Math.max(0, +els.volSlider.value - 0.1);
         updateVolume();
-        showOverlay("volumeDown", { value: Math.round(audio.volume * 100) });
+        showOverlay(
+          t("overlay.volumeDown", { value: Math.round(audio.volume * 100) }),
+        );
         break;
       case "KeyH":
         e.preventDefault();
@@ -1655,7 +1659,11 @@ async function init() {
         state.settings.showVideo = !state.settings.showVideo;
         updateVideoVisibility();
         applySettingsToUI();
-        showOverlay(state.settings.showVideo ? "videoOn" : "videoOff");
+        showOverlay(
+          state.settings.showVideo
+            ? t("overlay.videoOn")
+            : t("overlay.videoOff"),
+        );
         break;
       case "KeyR":
         state.settings.rainbow = !state.settings.rainbow;
@@ -1693,7 +1701,7 @@ async function init() {
         syncVideoRateAfterChange();
         const sel = $("speedSelect");
         if (sel) sel.value = rates[ni];
-        showOverlay("playbackSpeed: " + rates[ni]);
+        showOverlay(t("overlay.playbackSpeed", { value: rates[ni] }));
         break;
       }
       case "BracketRight": {
@@ -1706,7 +1714,7 @@ async function init() {
         syncVideoRateAfterChange();
         const sel = $("speedSelect");
         if (sel) sel.value = rates[ni];
-        showOverlay("playbackSpeed: " + rates[ni]);
+        showOverlay(t("overlay.playbackSpeed", { value: rates[ni] }));
         break;
       }
       case "KeyM":
@@ -4700,7 +4708,11 @@ function togglePlay() {
 function toggleShuffle() {
   state.settings.shuffle = !state.settings.shuffle;
   updateShuffleRepeatUI();
-  showOverlay(state.settings.shuffle ? "shuffleOn" : "shuffleOff");
+  showOverlay(
+    state.settings.shuffle
+      ? t("overlay.shuffleOn")
+      : t("overlay.shuffleOff"),
+  );
 }
 
 function toggleRepeat() {

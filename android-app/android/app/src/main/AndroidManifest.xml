@@ -3,7 +3,9 @@
 
     <!-- Permissions -->
 
+    <!-- Capacitor's WebView permission handler requests both of these for audio capture. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <!-- Android 13+: media notification -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Android 14+: foreground media playback service -->

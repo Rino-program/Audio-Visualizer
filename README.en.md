@@ -7,19 +7,16 @@ Supported version: v1.2.1 (version code 20)
 
 ## Features
 
-- Local audio and video file playback
-- Video display options (audio only / window / background)
-- Device music library (MediaStore) import with search, folder filter, and sorting
-- Metadata and album art display
-- Background playback with notification and lock-screen controls
-- Restore the last track and playback position
-- Keep-screen-on option
-- Adjustable text and UI size, including frames and buttons (70%–130%)
-- Adjustable transparency of the top and bottom UI frames
-- Real-time microphone input visualization
-- 9 visualizer modes
-- Equalizer and playback settings persistence
-- Video export feature (currently not supported)
+- Play local audio and video files (video can be shown as audio only, in a window, or as a background)
+- Add music from the device library (MediaStore) with search, folder filter, and sorting
+- Metadata and album art display, plus background playback with notification, lock-screen, and headset controls
+- Restore the last track and playback position, and keep the screen on
+- 9 visualizer modes and real-time microphone input visualization
+- 8-band equalizer and playback settings persistence
+- Adjustable text/UI size (70%–130%) and UI frame transparency
+- Settings backup and restore (JSON / .txt)
+
+Note: Video export and recording are not supported yet.
 
 ## Project Structure
 
