@@ -14,6 +14,8 @@
   "aria.playlist": "プレイリストを開く",
   "btn.settings": "設定",
   "aria.settings": "設定を開く",
+  "btn.clearCanvas": "描画をクリア",
+  "aria.clearCanvas": "描画をクリア",
 
   "aria.volume": "音量",
   "btn.shuffle": "シャッフル",
@@ -225,6 +227,7 @@
   "devMessage.loadFailed": "開発者メッセージの読み込みに失敗しました",
   "status.mic": "🎤 マイク入力中",
   "overlay.micStarted": "マイク入力モードに切り替えました",
+  "overlay.canvasCleared": "描画をクリアしました",
   "overlay.deleteNone": "削除する項目がありません",
   "confirm.deleteStoredFiles": "保存済みファイルをすべて削除しますか？",
   "overlay.allDeleted": "すべて削除しました",

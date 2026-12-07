@@ -14,6 +14,8 @@
   "aria.playlist": "재생목록 열기",
   "btn.settings": "설정",
   "aria.settings": "설정 열기",
+  "btn.clearCanvas": "시각화 지우기",
+  "aria.clearCanvas": "시각화 지우기",
 
   "aria.volume": "음량",
   "btn.shuffle": "셔플",
@@ -225,6 +227,7 @@
   "devMessage.loadFailed": "개발자 메시지를 불러오지 못했습니다",
   "status.mic": "🎤 마이크 입력 중",
   "overlay.micStarted": "마이크 입력 모드로 전환했습니다",
+  "overlay.canvasCleared": "시각화를 지웠습니다",
   "overlay.deleteNone": "삭제할 항목이 없습니다",
   "confirm.deleteStoredFiles": "저장된 파일을 모두 삭제하시겠습니까?",
   "overlay.allDeleted": "모두 삭제했습니다",

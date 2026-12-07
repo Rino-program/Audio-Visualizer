@@ -13,6 +13,7 @@ const state = {
   currentIndex: -1,
   addedOrderCounter: 0, // プレイリストに追加された順序を追跡
   isPlaying: false,
+  visualizerCleared: false,
   isRestoringPlayback: false,
   mode: 0,
   uiVisible: true,
@@ -821,6 +822,7 @@ const els = {
   exportBtn: $("exportBtn"),
   sourceFileBtn: $("sourceFileBtn"),
   sourceMicBtn: $("sourceMicBtn"),
+  clearCanvasBtn: $("clearCanvasBtn"),
   micDeviceSelect: $("micDeviceSelect"),
   settingsModal: $("settingsModal"),
   closeSettingsBtn: $("closeSettingsBtn"),
@@ -1174,6 +1176,7 @@ async function init() {
   });
   audio.addEventListener("play", () => {
     state.isPlaying = true;
+    state.visualizerCleared = false;
     updatePlayBtn();
     updateMediaSessionPlaybackState(true);
     applyKeepScreenOn();
@@ -1493,6 +1496,9 @@ async function init() {
   // Source Toggle
   els.sourceFileBtn.onclick = () => setInputSource("file");
   els.sourceMicBtn.onclick = () => setInputSource("mic");
+  if (els.clearCanvasBtn) {
+    els.clearCanvasBtn.onclick = clearVisualizer;
+  }
 
   if (els.fullscreenBtn) {
     els.fullscreenBtn.onclick = toggleFullscreen;
@@ -4442,6 +4448,7 @@ async function startMic() {
 
     state.micSource.connect(state.eqFilters[0]);
     if (state.gainNode) state.gainNode.gain.value = 0; // フィードバック防止
+    state.visualizerCleared = false;
 
     // 最終確認
     if (state.audioCtx.state !== "running") {
@@ -6300,6 +6307,59 @@ function stopRenderLoop() {
   updatePlayingUiClass();
 }
 
+function isLiveVisualizerInput() {
+  if (state.isPlaying) return true;
+  if (state.inputSource === "mic" && state.micStream) return true;
+  return false;
+}
+
+function paintClearedCanvas() {
+  const transparent = document.documentElement.classList.contains(
+    "desktop-overlay",
+  );
+
+  try {
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = "source-over";
+    if (transparent) {
+      ctx.clearRect(0, 0, cv.width, cv.height);
+    } else {
+      ctx.fillStyle = "#0a0a0f";
+      ctx.fillRect(0, 0, cv.width, cv.height);
+    }
+  } catch (error) {
+    console.warn("clear canvas failed:", error);
+  }
+
+  [vizCtx, bloomCtxA, bloomCtxB].forEach((layerCtx) => {
+    if (!layerCtx || !layerCtx.canvas) return;
+    try {
+      layerCtx.setTransform(1, 0, 0, 1, 0, 0);
+      layerCtx.globalAlpha = 1;
+      layerCtx.globalCompositeOperation = "source-over";
+      layerCtx.clearRect(0, 0, layerCtx.canvas.width, layerCtx.canvas.height);
+    } catch (error) {
+      // ignore
+    }
+  });
+}
+
+function clearVisualizer() {
+  state.visualizerCleared = true;
+
+  if (!isLiveVisualizerInput()) {
+    if (renderRafId !== null) {
+      cancelAnimationFrame(renderRafId);
+      renderRafId = null;
+    }
+    renderPendingFrames = 0;
+  }
+
+  paintClearedCanvas();
+  showOverlay(t("overlay.canvasCleared"));
+}
+
 // 実測フレーム間隔から描画解像度を自動調整する（ユーザー設定の最大FPSは変更しない）
 const QUALITY_RECOVER_MS = 30000;
 function updateAdaptiveQuality(frameIntervalMs) {
@@ -6432,6 +6492,12 @@ function draw(ts = 0) {
   if (minInterval > 0 && lastDrawTs && ts - lastDrawTs < minInterval - 0.5) {
     renderRafId = requestAnimationFrame(draw);
     return;
+  }
+
+  // 手動クリア後、停止中は最後のフレームを復元しない。
+  if (state.visualizerCleared && !isLiveVisualizerInput()) {
+    paintClearedCanvas();
+    return endFrame(ts);
   }
 
   try {
