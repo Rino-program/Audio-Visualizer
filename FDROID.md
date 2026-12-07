@@ -9,6 +9,10 @@
 - F-Droid 用 metadata は `fdroid/metadata/io.github.rinoprogram.audiovisualizer.yml` にある
 - 署名証明書の SHA-256 fingerprint は取得済みで、今のローカル release APK では `228bbdf858e59ccaba795aa66016d717281281cae6a1f725b1b7660afc87c45b`
 
+## metadata の `commit` は更新不要
+
+`Builds[].commit` は参照用です。リリースのたびに最新コミットへ書き換える必要はありません。
+
 ## まず結論
 
 やることは、次の順番です。
