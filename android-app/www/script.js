@@ -121,6 +121,8 @@ const state = {
     uiScalePercent: 100,
     // 上部・下部UIの背景の透過度（%）
     uiTransparency: 40,
+    // 最後に選択した入力ソース（起動時に復元）
+    inputSource: "file", // 'file' | 'mic'
   },
 };
 
@@ -1737,6 +1739,9 @@ async function init() {
   await restorePlaybackState();
   applyKeepScreenOn();
 
+  // 前回の入力モードを復元（ファイルモードなら何もしない）
+  await restoreLastInputSource();
+
   // 再生中・マイク入力中のみ描画ループを回す（停止中は描かない）
   invalidateRender(3);
 }
@@ -2253,6 +2258,9 @@ function loadSettings() {
     try {
       const parsed = JSON.parse(saved);
       Object.assign(state.settings, parsed);
+      if (!["file", "mic"].includes(state.settings.inputSource)) {
+        state.settings.inputSource = "file";
+      }
       // 旧バージョンの描画モード設定を削除
       delete state.settings.renderMode;
       // グロー有効なのに強度0だと何も見えないため補正する
@@ -4326,6 +4334,7 @@ function setupBalanceNodes() {
 }
 
 async function setInputSource(source) {
+  if (!["file", "mic"].includes(source)) source = "file";
   state.inputSource = source;
 
   // Update UI
@@ -4339,6 +4348,7 @@ async function setInputSource(source) {
     audio.pause();
     clearPlayTimeout();
     await startMic();
+    if (state.inputSource !== "mic") return;
     els.statusText.textContent = t("status.mic");
     updateTopBadge(null, -1);
     applyKeepScreenOn();
@@ -4370,7 +4380,18 @@ async function setInputSource(source) {
       );
     }
   }
+  state.settings.inputSource = state.inputSource;
+  saveSettingsToStorage();
   updatePlaylistOffsets();
+}
+
+async function restoreLastInputSource() {
+  const saved = state.settings.inputSource;
+  if (saved === "mic") {
+    await setInputSource("mic");
+  } else if (saved === "system" && typeof startSystemAudio === "function") {
+    await setInputSource("system");
+  }
 }
 
 async function startMic() {
