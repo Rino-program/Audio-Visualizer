@@ -521,9 +521,10 @@ body.drag-over::after {
     rgba(255, 255, 255, 0.35),
     rgba(79, 172, 254, 0.25)
   );
-  background-size: cover;
+  background-size: contain;
   background-position: center;
   background-repeat: no-repeat;
+  background-color: rgba(0, 0, 0, 0.18);
   overflow: hidden;
   display: flex;
   align-items: center;

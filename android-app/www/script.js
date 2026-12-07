@@ -4976,6 +4976,10 @@ function updateTopBadge(track, index) {
   if (!track) {
     els.nowPlayingArtSm.style.background = "";
     els.nowPlayingArtSm.style.backgroundImage = "";
+    els.nowPlayingArtSm.style.backgroundColor = "";
+    els.nowPlayingArtSm.style.backgroundSize = "";
+    els.nowPlayingArtSm.style.backgroundPosition = "";
+    els.nowPlayingArtSm.style.backgroundRepeat = "";
     els.nowPlayingArtSm.textContent = "🎵";
     return;
   }
@@ -4984,12 +4988,15 @@ function updateTopBadge(track, index) {
   const base = info.title + info.artist;
   const hue = hashString(base) % 360;
 
-  els.nowPlayingArtSm.style.background = info.artwork
-    ? "transparent"
-    : `linear-gradient(135deg, hsla(${hue}, 85%, 55%, 0.7), hsla(${(hue + 40) % 360}, 85%, 45%, 0.7))`;
+  els.nowPlayingArtSm.style.backgroundColor = info.artwork
+    ? "rgba(0,0,0,0.18)"
+    : "transparent";
   els.nowPlayingArtSm.style.backgroundImage = info.artwork
     ? `url("${info.artwork}")`
-    : "";
+    : `linear-gradient(135deg, hsla(${hue}, 85%, 55%, 0.7), hsla(${(hue + 40) % 360}, 85%, 45%, 0.7))`;
+  els.nowPlayingArtSm.style.backgroundSize = info.artwork ? "contain" : "cover";
+  els.nowPlayingArtSm.style.backgroundPosition = "center";
+  els.nowPlayingArtSm.style.backgroundRepeat = "no-repeat";
   els.nowPlayingArtSm.textContent = info.artwork ? "" : info.icon;
 }
 
