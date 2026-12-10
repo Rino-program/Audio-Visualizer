@@ -1,0 +1,7 @@
+v1.2.2の主な更新:
+
+- 最後に選んだ入力モード（ファイル／マイク）を次回起動時に復元
+- 停止中に描画をクリアできるボタンを追加
+- 曲の表紙を全体表示
+
+変更点の全文: https://github.com/Rino-program/Audio-Visualizer/blob/main/changelog_MD/ja-JP/21.md

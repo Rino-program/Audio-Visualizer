@@ -1,0 +1,7 @@
+v1.2.2 주요 업데이트:
+
+- 마지막으로 선택한 입력 소스(파일 / 마이크)를 다음 실행 시 복원
+- 정지 중에 프레임을 지울 수 있는 버튼 추가
+- 앨범 아트를 전체로 표시
+
+https://github.com/Rino-program/Audio-Visualizer/blob/main/changelog_MD/ko-KR/21.md

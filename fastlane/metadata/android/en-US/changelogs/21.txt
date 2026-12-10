@@ -1,0 +1,7 @@
+v1.2.2 main updates:
+
+- Restore the last input source (file/microphone) on launch
+- Added a button to clear the frozen frame while stopped
+- Show the full album artwork without cropping
+
+https://github.com/Rino-program/Audio-Visualizer/blob/main/changelog_MD/en-US/21.md

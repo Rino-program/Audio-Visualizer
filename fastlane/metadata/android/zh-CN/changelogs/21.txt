@@ -1,0 +1,7 @@
+v1.2.2 主要更新：
+
+- 记住上次选择的输入源（文件 / 麦克风），下次启动时恢复
+- 新增“清除可视化”按钮，可在停止时清除最后一帧
+- 歌曲封面现在完整显示
+
+https://github.com/Rino-program/Audio-Visualizer/blob/main/changelog_MD/zh-CN/21.md

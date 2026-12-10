@@ -5,13 +5,13 @@
 ## いまの状態
 
 - release ビルドは成功済み
-- `versionName` と `versionCode` は `android-app/android/app/build.gradle` と `android-app/android/app/src/main/res/xml/config.xml` でそろっている
-- F-Droid 用 metadata は `fdroid/metadata/io.github.rinoprogram.audiovisualizer.yml` にある
+- `versionName` と `versionCode` は `android-app/android/app/build.gradle` で管理する
+- F-Droid 用 metadata の正本は fdroiddata 側にあり、`fdroid/metadata/io.github.rinoprogram.audiovisualizer.yml` はそのコピーである。通常の版更新は `ANDROID_UPDATE_FLOW.md` に従う
 - 署名証明書の SHA-256 fingerprint は取得済みで、今のローカル release APK では `228bbdf858e59ccaba795aa66016d717281281cae6a1f725b1b7660afc87c45b`
 
-## metadata の `commit` は更新不要
+## metadata の `commit` の扱い
 
-`Builds[].commit` は参照用です。リリースのたびに最新コミットへ書き換える必要はありません。
+正本側の `Builds[].commit` はビルド対象コミットを指定する値です。ただし通常更新ではタグから復元されるため、このリポジトリのコピーの `commit` を追いかける必要はありません。ハッシュだけを更新する専用コミットも作りません。詳細は `ANDROID_UPDATE_FLOW.md` を参照してください。
 
 ## まず結論
 
