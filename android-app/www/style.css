@@ -1048,6 +1048,7 @@ select option {
   justify-content: flex-start;
   flex-wrap: nowrap;
   flex-shrink: 0;
+  margin-left: auto;
 }
 /* Ensure tappable targets on small screens */
 @media (max-width: 768px) {
@@ -1324,8 +1325,9 @@ select option {
 
 .modal-content {
   width: 90%;
-  max-width: 34.375rem;
-  height: 40.625rem; /* Fixed height for stability */
+  /* UIスケールに連動するremではなくpxで固定し、設定ウィンドウの大きさをスケールに左右されないようにする */
+  max-width: 550px;
+  height: 650px; /* Fixed height for stability */
   max-height: 90vh;
   border-radius: var(--radius-lg);
   display: flex;
@@ -2105,7 +2107,6 @@ select option {
     display: flex;
     justify-content: flex-end; /* 要素をすべて右端に寄せる */
     gap: 0.5rem; /* 必要に応じてボタン同士の間隔を調整 */
-    flex-grow: 1;
   }
 
   .volume-controls {

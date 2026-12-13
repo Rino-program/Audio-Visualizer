@@ -3982,7 +3982,7 @@ function setupSettingsInputs() {
 }
 
 const SETTINGS_TRANSFER_FORMAT = "audio-visualizer-settings";
-const APP_VERSION = "1.2.1";
+const APP_VERSION = "1.2.3";
 
 function buildSettingsTransferText(source) {
   const settings = source || editableSettings();
