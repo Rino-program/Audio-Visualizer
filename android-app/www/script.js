@@ -507,50 +507,294 @@ async function performNativeMediaNotificationSync(force = false) {
   }
 }
 
+// 表紙画像を最大512pxのJPEG dataURLに縮小する（ネイティブ側の形式に合わせる）
+async function blobToArtworkDataUrl(imageBlob) {
+  let bitmap = null;
+  let objectUrl = null;
+  try {
+    if (typeof createImageBitmap === "function") {
+      try {
+        bitmap = await createImageBitmap(imageBlob);
+      } catch {
+        bitmap = null;
+      }
+    }
+    if (!bitmap) {
+      objectUrl = URL.createObjectURL(imageBlob);
+      const img = new Image();
+      img.src = objectUrl;
+      await img.decode();
+      bitmap = img;
+    }
+    const w = bitmap.width;
+    const h = bitmap.height;
+    if (!w || !h) return null;
+    const scale = Math.min(1, 512 / Math.max(w, h));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(w * scale));
+    canvas.height = Math.max(1, Math.round(h * scale));
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return null;
+    ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL("image/jpeg", 0.85);
+  } catch {
+    return null;
+  } finally {
+    if (bitmap && typeof bitmap.close === "function") bitmap.close();
+    if (objectUrl) URL.revokeObjectURL(objectUrl);
+  }
+}
+
+function decodeId3Text(bytes, encoding) {
+  try {
+    let label;
+    if (encoding === 1) {
+      label =
+        bytes[0] === 0xfe && bytes[1] === 0xff ? "utf-16be" : "utf-16le";
+    } else if (encoding === 2) {
+      label = "utf-16be";
+    } else if (encoding === 3) {
+      label = "utf-8";
+    } else {
+      label = "windows-1252";
+    }
+    const text = new TextDecoder(label).decode(bytes);
+    return (text.split("\0")[0] || "").trim();
+  } catch {
+    let out = "";
+    for (const b of bytes) {
+      if (b === 0) break;
+      out += String.fromCharCode(b);
+    }
+    return out.trim();
+  }
+}
+
+function readSyncSafe(bytes, offset) {
+  return (
+    ((bytes[offset] & 0x7f) << 21) |
+    ((bytes[offset + 1] & 0x7f) << 14) |
+    ((bytes[offset + 2] & 0x7f) << 7) |
+    (bytes[offset + 3] & 0x7f)
+  );
+}
+
+function readLatin1UntilNull(bytes, start) {
+  let end = start;
+  while (end < bytes.length && bytes[end] !== 0) end++;
+  let out = "";
+  for (let i = start; i < end; i++) out += String.fromCharCode(bytes[i]);
+  return { text: out, next: end + 1 };
+}
+
+function skipId3Description(bytes, start, encoding) {
+  if (encoding === 1 || encoding === 2) {
+    for (let i = start; i + 1 < bytes.length; i += 2) {
+      if (bytes[i] === 0 && bytes[i + 1] === 0) return i + 2;
+    }
+    return bytes.length;
+  }
+  let i = start;
+  while (i < bytes.length && bytes[i] !== 0) i++;
+  return i + 1;
+}
+
+// MP3のID3v2タグ（タイトル/アーティスト/アルバム/表紙APIC）をJSで抽出する
+async function extractMp3MetadataFromTrack(track) {
+  let blob = track.fileBlob instanceof Blob ? track.fileBlob : null;
+  if (!blob && typeof track.localRef === "string") {
+    if (track.localRef.startsWith("idb:")) {
+      try {
+        blob = await idbGetLocalFile(track.localRef.slice("idb:".length));
+      } catch {
+        blob = null;
+      }
+    }
+  }
+  if (!blob) {
+    try {
+      const url = await ensureUrlForTrack(track);
+      blob = await (await fetch(url)).blob();
+    } catch {
+      return null;
+    }
+  }
+  if (!blob || blob.size < 10) return null;
+
+  const head = new Uint8Array(await blob.slice(0, 10).arrayBuffer());
+  if (head[0] !== 0x49 || head[1] !== 0x44 || head[2] !== 0x33) return null;
+  const major = head[3];
+  if (major !== 2 && major !== 3 && major !== 4) return null;
+  const flags = head[5];
+  const tagSize = readSyncSafe(head, 6);
+  const readLimit = Math.min(blob.size, 10 + tagSize);
+  const bytes = new Uint8Array(await blob.slice(0, readLimit).arrayBuffer());
+  const end = bytes.length;
+
+  let offset = 10;
+  if (major === 3 && flags & 0x40 && offset + 4 <= end) {
+    const extSize =
+      ((bytes[offset] << 24) |
+        (bytes[offset + 1] << 16) |
+        (bytes[offset + 2] << 8) |
+        bytes[offset + 3]) >>>
+      0;
+    offset += 4 + extSize;
+  } else if (major === 4 && flags & 0x10 && offset + 4 <= end) {
+    offset += readSyncSafe(bytes, offset);
+  }
+
+  const result = {};
+  const artworkCandidates = [];
+  const headerSize = major === 2 ? 6 : 10;
+
+  while (offset + headerSize <= end && bytes[offset] !== 0) {
+    let id = "";
+    let frameSize;
+    if (major === 2) {
+      for (let i = 0; i < 3; i++) id += String.fromCharCode(bytes[offset + i]);
+      frameSize =
+        (bytes[offset + 3] << 16) |
+        (bytes[offset + 4] << 8) |
+        bytes[offset + 5];
+    } else {
+      for (let i = 0; i < 4; i++) id += String.fromCharCode(bytes[offset + i]);
+      frameSize =
+        major === 4
+          ? readSyncSafe(bytes, offset + 4)
+          : ((bytes[offset + 4] << 24) |
+              (bytes[offset + 5] << 16) |
+              (bytes[offset + 6] << 8) |
+              bytes[offset + 7]) >>>
+            0;
+    }
+    const dataStart = offset + headerSize;
+    const dataEnd = dataStart + frameSize;
+    if (frameSize < 0 || dataEnd > end) break;
+    const payload = bytes.subarray(dataStart, dataEnd);
+
+    if (id === "TIT2" || id === "TT2") {
+      const v = decodeId3Text(payload.subarray(1), payload[0]);
+      if (v) result.title = v;
+    } else if (id === "TPE1" || id === "TP1") {
+      const v = decodeId3Text(payload.subarray(1), payload[0]);
+      if (v) result.artist = v;
+    } else if (id === "TALB" || id === "TAL") {
+      const v = decodeId3Text(payload.subarray(1), payload[0]);
+      if (v) result.album = v;
+    } else if (id === "APIC" && payload.length > 3) {
+      const encoding = payload[0];
+      const mimePart = readLatin1UntilNull(payload, 1);
+      const mime = mimePart.text.trim().toLowerCase();
+      const picType = payload[mimePart.next];
+      const dataOffset = skipId3Description(payload, mimePart.next + 1, encoding);
+      // mime が "-->" のリンク画像や空データは埋め込み画像として扱わない
+      if (mime && mime !== "-->" && dataOffset < payload.length) {
+        artworkCandidates.push({
+          mime,
+          picType,
+          data: payload.subarray(dataOffset),
+        });
+      }
+    } else if (id === "PIC" && payload.length > 5) {
+      const encoding = payload[0];
+      let fmt = "";
+      for (let i = 1; i < 4; i++) fmt += String.fromCharCode(payload[i]);
+      const picType = payload[4];
+      const dataOffset = skipId3Description(payload, 5, encoding);
+      const mime =
+        fmt === "PNG"
+          ? "image/png"
+          : fmt === "GIF"
+            ? "image/gif"
+            : "image/jpeg";
+      if (dataOffset < payload.length) {
+        artworkCandidates.push({
+          mime,
+          picType,
+          data: payload.subarray(dataOffset),
+        });
+      }
+    }
+    offset = dataEnd;
+  }
+
+  const chosen =
+    artworkCandidates.find((c) => c.picType === 3) || artworkCandidates[0];
+  if (chosen) {
+    const imageBlob = new Blob([chosen.data], { type: chosen.mime });
+    const artwork = await blobToArtworkDataUrl(imageBlob);
+    if (artwork) {
+      result.artwork = artwork;
+      result.artworkMime = "image/jpeg";
+    }
+  }
+
+  return Object.keys(result).length ? result : null;
+}
+
 async function ensureTrackMetadata(track) {
   if (!track || track.metaLoaded || track.metaLoading) return;
 
-  const ref = typeof track.localRef === "string" ? track.localRef : "";
-  let args = null;
-  if (ref.startsWith("app:")) {
-    args = { path: ref.slice("app:".length) };
-  } else if (ref.startsWith("path:")) {
-    args = { path: ref.slice("path:".length) };
-  } else if (ref.startsWith("media:")) {
-    args = { uri: ref.slice("media:".length) };
-  } else if (ref.startsWith("uri:")) {
-    args = { uri: ref.slice("uri:".length) };
-  }
-
-  if (!args) {
-    track.metaLoaded = true;
-    return;
-  }
-
-  const plugin = getNativeMetadataPlugin();
-  if (!plugin || typeof plugin.getMetadata !== "function") {
-    track.metaLoaded = true;
-    return;
-  }
-
   track.metaLoading = true;
   try {
-    const result = await plugin.getMetadata(args);
-    if (result && typeof result === "object") {
+    const ref = typeof track.localRef === "string" ? track.localRef : "";
+    let args = null;
+    if (ref.startsWith("app:")) {
+      args = { path: ref.slice("app:".length) };
+    } else if (ref.startsWith("path:")) {
+      args = { path: ref.slice("path:".length) };
+    } else if (ref.startsWith("media:")) {
+      args = { uri: ref.slice("media:".length) };
+    } else if (ref.startsWith("uri:")) {
+      args = { uri: ref.slice("uri:".length) };
+    }
+
+    const applyMeta = (fields) => {
+      if (!fields || typeof fields !== "object") return false;
       const meta = track.meta || {};
-      if (result.title) meta.title = result.title;
-      if (result.artist) meta.artist = result.artist;
-      if (result.album) meta.album = result.album;
-      if (result.durationMs) meta.durationMs = result.durationMs;
-      if (result.artwork) {
-        meta.artwork = result.artwork;
-        meta.artworkMime = result.artworkMime || "image/jpeg";
+      let applied = false;
+      for (const key of ["title", "artist", "album"]) {
+        if (fields[key]) {
+          meta[key] = fields[key];
+          applied = true;
+        }
+      }
+      if (fields.durationMs) {
+        meta.durationMs = fields.durationMs;
+        applied = true;
+      }
+      if (fields.artwork && !meta.artwork) {
+        meta.artwork = fields.artwork;
+        meta.artworkMime = fields.artworkMime || "image/jpeg";
+        applied = true;
       }
       track.meta = meta;
+      return applied;
+    };
+
+    let applied = false;
+    const plugin = getNativeMetadataPlugin();
+    if (args && plugin && typeof plugin.getMetadata === "function") {
+      try {
+        const result = await plugin.getMetadata(args);
+        applied = applyMeta(result) || applied;
+      } catch {
+        applied = false;
+      }
     }
+
+    // ネイティブ取得ができない（ブラウザ/Blob経由など）場合はJS側で埋め込み情報を読む
+    if (!applied || !track.meta?.artwork) {
+      const jsMeta = await extractMp3MetadataFromTrack(track).catch(
+        () => null,
+      );
+      if (jsMeta) applied = applyMeta(jsMeta) || applied;
+    }
+
     track.metaLoaded = true;
 
-    if (state.playlist[state.currentIndex] === track) {
+    if (applied && state.playlist[state.currentIndex] === track) {
       const index = state.currentIndex;
       const info = getTrackDisplayInfo(track);
       updateTopBadge(track, index);
@@ -561,8 +805,8 @@ async function ensureTrackMetadata(track) {
         els.statusText.textContent = `🎵 [${index + 1}/${state.playlist.length}] ${info.title}`;
       }
     }
-    saveSettingsToStorage();
-  } catch (e) {
+    if (applied) saveSettingsToStorage();
+  } catch {
     track.metaLoaded = true;
   } finally {
     track.metaLoading = false;
@@ -1311,8 +1555,13 @@ async function init() {
   bgVideo.addEventListener("error", () => {
     console.warn("Video load failed");
     // MP3等の音声ファイルの場合はエラーメッセージを表示しない
+    // 音声のみ表示など意図的に動画を隠している場合も失敗扱いしない
     const currentTrack = state.playlist[state.currentIndex];
-    if (currentTrack && currentTrack.isVideo) {
+    if (
+      currentTrack &&
+      currentTrack.isVideo &&
+      state.settings.showVideo
+    ) {
       showOverlay(t("overlay.videoLoadFailed"));
     }
     els.videoContainer.classList.add("hidden");
@@ -1700,7 +1949,9 @@ async function init() {
         els.volSlider.value = Math.min(1, +els.volSlider.value + 0.1);
         updateVolume();
         showOverlay(
-          t("overlay.volumeUp", { value: Math.round(audio.volume * 100) }),
+          t("overlay.volumeUp", {
+            value: Math.round(Math.pow(+els.volSlider.value, 2) * 100),
+          }),
         );
         break;
       case "ArrowDown":
@@ -1708,7 +1959,9 @@ async function init() {
         els.volSlider.value = Math.max(0, +els.volSlider.value - 0.1);
         updateVolume();
         showOverlay(
-          t("overlay.volumeDown", { value: Math.round(audio.volume * 100) }),
+          t("overlay.volumeDown", {
+            value: Math.round(Math.pow(+els.volSlider.value, 2) * 100),
+          }),
         );
         break;
       case "KeyH":
@@ -1865,80 +2118,53 @@ function resetUITimeout(e) {
 
 function initDraggableVideo() {
   const container = els.videoContainer;
-  const handle = container.querySelector(".video-handle");
   let isDragging = false;
   let startX, startY, initialX, initialY;
-  let isFirstDrag = true; // 初回ドラッグフラグ
 
-  // 保存された位置を復元
-  if (restoreVideoWindowPos(container)) {
-    isFirstDrag = false;
-  }
-
-  // Mouse events
-  handle.onmousedown = (e) => {
+  // ウィンドウ全体をドラッグ可能にする（閉じる/背景切替ボタンとリサイズ用つまみは除く）
+  container.addEventListener("pointerdown", (e) => {
     if (state.settings.videoMode === "background") return;
-    e.preventDefault();
+    if (e.target.closest("button")) return;
 
-    // 初回ドラッグ時はハンドルの右上を基準にする
-    if (isFirstDrag) {
-      const rect = handle.getBoundingClientRect();
-      const handleCenterX = rect.right; // 右端
-      const handleCenterY = rect.top; // 上端
-      const offsetX = e.clientX - handleCenterX;
-      const offsetY = e.clientY - handleCenterY;
-
-      // コンテナの位置を調整
-      container.style.left = `${container.offsetLeft + offsetX}px`;
-      container.style.top = `${container.offsetTop + offsetY}px`;
-      container.style.transform = "none";
-
-      isFirstDrag = false;
+    // 測定前にtransitionを止め、途中値でドラッグ基準がずれないようにする
+    container.classList.add("dragging");
+    const rect = container.getBoundingClientRect();
+    if (!rect.width) {
+      container.classList.remove("dragging");
+      return;
     }
 
-    startDragging(e.clientX, e.clientY);
-    document.addEventListener("mousemove", onMouseMove);
-    document.addEventListener("mouseup", stopDragging);
-  };
+    // ネイティブリサイズ（右下つまみ）の開始を妨げない
+    const offsetX = e.clientX - rect.left;
+    const offsetY = e.clientY - rect.top;
+    if (offsetX > rect.width - 24 && offsetY > rect.height - 24) {
+      container.classList.remove("dragging");
+      return;
+    }
 
-  // Touch events for mobile
-  handle.addEventListener(
-    "touchstart",
-    (e) => {
-      if (state.settings.videoMode === "background") return;
-      e.preventDefault();
-      const touch = e.touches[0];
+    e.preventDefault();
+    startDragging(e.clientX, e.clientY, rect);
+    try {
+      container.setPointerCapture?.(e.pointerId);
+    } catch {
+      // ポインタ取得に失敗してもドラッグ自体は継続する
+    }
+    container.addEventListener("pointermove", onPointerMove);
+    container.addEventListener("pointerup", stopDragging);
+    container.addEventListener("pointercancel", stopDragging);
+  });
 
-      // 初回ドラッグ時はハンドルの右上を基準にする
-      if (isFirstDrag) {
-        const rect = handle.getBoundingClientRect();
-        const handleCenterX = rect.right; // 右端
-        const handleCenterY = rect.top; // 上端
-        const offsetX = touch.clientX - handleCenterX;
-        const offsetY = touch.clientY - handleCenterY;
-
-        // コンテナの位置を調整
-        container.style.left = `${container.offsetLeft + offsetX}px`;
-        container.style.top = `${container.offsetTop + offsetY}px`;
-        container.style.transform = "none";
-
-        isFirstDrag = false;
-      }
-
-      startDragging(touch.clientX, touch.clientY);
-      document.addEventListener("touchmove", onTouchMove, { passive: false });
-      document.addEventListener("touchend", stopDragging);
-    },
-    { passive: false },
-  );
-
-  function startDragging(clientX, clientY) {
+  function startDragging(clientX, clientY, rect) {
     isDragging = true;
     container.classList.add("dragging");
     startX = clientX;
     startY = clientY;
-    initialX = container.offsetLeft;
-    initialY = container.offsetTop;
+    // transform込みの見た目の位置を基準にし、ドラッグ開始時にずれないようにする
+    initialX = rect.left;
+    initialY = rect.top;
+    container.style.bottom = "";
+    container.style.left = `${initialX}px`;
+    container.style.top = `${initialY}px`;
     container.style.transform = "none";
   }
 
@@ -1954,7 +2180,7 @@ function initDraggableVideo() {
     };
   }
 
-  function onMouseMove(e) {
+  function onPointerMove(e) {
     if (!isDragging) return;
     e.preventDefault();
     const dx = e.clientX - startX;
@@ -1964,25 +2190,13 @@ function initDraggableVideo() {
     container.style.top = `${y}px`;
   }
 
-  function onTouchMove(e) {
-    if (!isDragging) return;
-    e.preventDefault();
-    const touch = e.touches[0];
-    const dx = touch.clientX - startX;
-    const dy = touch.clientY - startY;
-    const { x, y } = constrainPosition(initialX + dx, initialY + dy);
-    container.style.left = `${x}px`;
-    container.style.top = `${y}px`;
-  }
-
   function stopDragging() {
     if (!isDragging) return;
     isDragging = false;
     container.classList.remove("dragging");
-    document.removeEventListener("mousemove", onMouseMove);
-    document.removeEventListener("touchmove", onTouchMove);
-    document.removeEventListener("mouseup", stopDragging);
-    document.removeEventListener("touchend", stopDragging);
+    container.removeEventListener("pointermove", onPointerMove);
+    container.removeEventListener("pointerup", stopDragging);
+    container.removeEventListener("pointercancel", stopDragging);
 
     // 位置を保存（画面サイズに対する割合で保存）
     saveVideoWindowPos(container);
@@ -2016,32 +2230,53 @@ function saveVideoWindowPos(container) {
   );
 }
 
+// 動画ウィンドウの位置をアニメーションなしで確定させる
+// （transitionの途中値で再配置すると位置がずれるため、配置中はtransitionを止める）
+function setVideoWindowPosition(container, left, top) {
+  const prevTransition = container.style.transition;
+  container.style.transition = "none";
+  container.style.bottom = "";
+  container.style.left = `${left}px`;
+  container.style.top = `${top}px`;
+  container.style.transform = "none";
+  void container.offsetWidth;
+  container.style.transition = prevTransition;
+}
+
 function restoreVideoWindowPos(container) {
   const savedPos = localStorage.getItem("videoWindowPos");
   if (!savedPos) return false;
 
   try {
     const pos = JSON.parse(savedPos);
-    const { width: vw, height: vh } = getViewportSize();
-    const rect = container.getBoundingClientRect();
+    // transition途中値（例：背景モードからの復帰中）を読まないよう、測定前に止める
+    const prevTransition = container.style.transition;
+    container.style.transition = "none";
+    try {
+      const { width: vw, height: vh } = getViewportSize();
+      const rect = container.getBoundingClientRect();
 
-    const maxLeft = Math.max(0, vw - rect.width);
-    const maxTop = Math.max(0, vh - rect.height);
+      // 非表示時（幅0）は位置を計算できないため書き込まない
+      if (!rect.width || container.classList.contains("hidden")) return false;
 
-    const left = Math.max(
-      0,
-      Math.min(maxLeft, Math.round(maxLeft * (pos.leftRatio ?? 0.5))),
-    );
-    const top = Math.max(
-      0,
-      Math.min(maxTop, Math.round(maxTop * (pos.topRatio ?? 0.35))),
-    );
+      const maxLeft = Math.max(0, vw - rect.width);
+      const maxTop = Math.max(0, vh - rect.height);
 
-    container.style.left = `${left}px`;
-    container.style.top = `${top}px`;
-    container.style.bottom = "";
-    container.style.transform = "none";
-    return true;
+      const left = Math.max(
+        0,
+        Math.min(maxLeft, Math.round(maxLeft * (pos.leftRatio ?? 0.5))),
+      );
+      const top = Math.max(
+        0,
+        Math.min(maxTop, Math.round(maxTop * (pos.topRatio ?? 0.35))),
+      );
+
+      setVideoWindowPosition(container, left, top);
+      return true;
+    } finally {
+      void container.offsetWidth;
+      container.style.transition = prevTransition;
+    }
   } catch {
     return false;
   }
@@ -2050,17 +2285,35 @@ function restoreVideoWindowPos(container) {
 function clampVideoContainerToViewport(container) {
   if (!container || container.classList.contains("hidden")) return;
 
-  const { width: vw, height: vh } = getViewportSize();
-  const rect = container.getBoundingClientRect();
+  // transitionの途中値で再配置すると位置がずれ続けるため、配置中はtransitionを止める
+  const prevTransition = container.style.transition;
+  container.style.transition = "none";
+  try {
+    const { width: vw, height: vh } = getViewportSize();
+    let rect = container.getBoundingClientRect();
+    if (!rect.width) return;
 
-  const maxLeft = Math.max(0, vw - rect.width);
-  const maxTop = Math.max(0, vh - rect.height);
+    // 画面幅を超える場合は幅を自動で画面内に収める（ユーザーの手動リサイズ値が画面内の場合はそのまま保持）
+    if (vw > 0 && rect.width > vw) {
+      container.style.width = `${vw}px`;
+      rect = container.getBoundingClientRect();
+    }
 
-  const left = Math.max(0, Math.min(rect.left, maxLeft));
-  const top = Math.max(0, Math.min(rect.top, maxTop));
+    const maxLeft = Math.max(0, vw - rect.width);
+    const maxTop = Math.max(0, vh - rect.height);
 
-  container.style.left = `${left}px`;
-  container.style.top = `${top}px`;
+    const left = Math.max(0, Math.min(rect.left, maxLeft));
+    const top = Math.max(0, Math.min(rect.top, maxTop));
+
+    // transformを残したままleft/topだけ書き換えると位置がずれるため、必ず解除する
+    container.style.bottom = "";
+    container.style.left = `${left}px`;
+    container.style.top = `${top}px`;
+    container.style.transform = "none";
+  } finally {
+    void container.offsetWidth;
+    container.style.transition = prevTransition;
+  }
 }
 
 function updateVideoVisibility() {
@@ -2096,12 +2349,24 @@ function updateVideoVisibility() {
     // 保存位置があればそれを優先
     if (restoreVideoWindowPos(container)) {
       // 何もしない
-    } else {
-      // 初回だけ中央下に配置
-      container.style.top = "auto";
-      container.style.bottom = "120px";
-      container.style.left = "50%";
-      container.style.transform = "translateX(-50%)";
+    } else if (!container.style.left && !container.style.top) {
+      // 初回だけ中央下に配置（以降は配置済みの位置を保持し、毎回リセットしない）
+      const prevTransition = container.style.transition;
+      container.style.transition = "none";
+      const rect = container.getBoundingClientRect();
+      if (rect.width) {
+        const { width: vw, height: vh } = getViewportSize();
+        const maxLeft = Math.max(0, vw - rect.width);
+        const maxTop = Math.max(0, vh - rect.height);
+        const left = Math.max(
+          0,
+          Math.min(maxLeft, Math.round((vw - rect.width) / 2)),
+        );
+        const top = Math.max(0, Math.min(maxTop, vh - 120 - rect.height));
+        setVideoWindowPosition(container, left, top);
+      }
+      void container.offsetWidth;
+      container.style.transition = prevTransition;
     }
   }
 
@@ -2132,7 +2397,11 @@ function updateVideoVisibility() {
     }
   } else {
     bgVideo.pause();
-    bgVideo.src = "";
+    // src="" は現在ページのURLに解決されて読み込みエラーになるため、属性ごと外す
+    if (bgVideo.getAttribute("src")) {
+      bgVideo.removeAttribute("src");
+      bgVideo.load();
+    }
   }
 }
 
@@ -2253,12 +2522,7 @@ function recenterFloatingUiAfterResize() {
     }
   }
 
-  const videoContainer = document.querySelector(".video-container");
-  if (videoContainer) {
-    videoContainer.style.left = "50%";
-    videoContainer.style.right = "auto";
-    videoContainer.style.transform = "translateX(-50%) translateZ(0)";
-  }
+  // 動画ウィンドウはリサイズ時に元の位置を保持する（画面外クランプは resize() 側で行う）
 
   const floatingPanels = document.querySelectorAll(
     ".playlist-panel, #persistentControls",
@@ -4819,6 +5083,7 @@ function stopMic() {
 
 function connectFileSource() {
   initAudioContext();
+  audio.volume = 1;
   if (!state.fileSource) {
     state.fileSource = state.audioCtx.createMediaElementSource(audio);
   }
@@ -5186,7 +5451,8 @@ function updateVolume() {
   const v = els.volSlider.value;
   // 対数スケールに近い感覚にするため、2乗を使用
   const volume = v * v;
-  audio.volume = volume;
+  // 音量はアナライザ後段のゲインでのみ調整する。
+  // 要素側のaudio.volumeはアナライザ入力にも効いてバーの高さが変わってしまうため触らない。
   if (state.inputSource === "file" && state.gainNode)
     state.gainNode.gain.value = volume;
   els.volIcon.textContent = v == 0 ? "🔇" : v < 0.5 ? "🔉" : "🔊";
@@ -5316,7 +5582,7 @@ function updateTopBadge(track, index) {
     : "transparent";
   els.nowPlayingArtSm.style.backgroundImage = info.artwork
     ? `url("${info.artwork}")`
-    : `linear-gradient(135deg, hsla(${hue}, 85%, 55%, 0.7), hsla(${(hue + 40) % 360}, 85%, 45%, 0.7))`;
+    : `linear-gradient(135deg, rgba(var(--accent-rgb), 0.7), hsla(${(hue + 40) % 360}, 85%, 45%, 0.7))`;
   els.nowPlayingArtSm.style.backgroundSize = info.artwork ? "contain" : "cover";
   els.nowPlayingArtSm.style.backgroundPosition = "center";
   els.nowPlayingArtSm.style.backgroundRepeat = "no-repeat";
@@ -5442,7 +5708,7 @@ async function handleFiles(files) {
 
   setTimeout(() => {
     els.statusText.textContent = state.playlist[state.currentIndex]
-      ? `🎵 [${state.currentIndex + 1}/${state.playlist.length}] ${state.playlist[state.currentIndex].name}`
+      ? `🎵 [${state.currentIndex + 1}/${state.playlist.length}] ${getTrackDisplayInfo(state.playlist[state.currentIndex]).title}`
       : t("status.idle");
     updateNextUpText(state.currentIndex);
     showOverlay(t("overlay.filesAdded", { count: accepted.length }));
@@ -7215,12 +7481,11 @@ function drawBarsFromDisplay(display, colors, maxH, drawH, drawStartY) {
     ctx.fillStyle = color;
     ctx.fillRect(x, drawStartY + drawH - h, barWidth, h);
 
-    // ピーク強調（オプション）
+    // ピーク強調ラインはバーと同じ色にする（文字色で描くと白バー時に黒い断片だけ浮いて見える）
     if (v > 0.7) {
-      ctx.fillStyle = textColorRgba(1);
-      ctx.globalAlpha = 0.4;
-      ctx.fillRect(x, drawStartY + drawH - h, barWidth, 4 * px); // トップライン
+      ctx.fillStyle = color;
       ctx.globalAlpha = visualizerBaseAlpha;
+      ctx.fillRect(x, drawStartY + drawH - h, barWidth, 4 * px); // トップライン
     }
     // sand marker: use same color as bar
     if (sandMode) {

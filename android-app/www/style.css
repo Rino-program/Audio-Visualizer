@@ -132,7 +132,7 @@ select {
   top: 100px; /* UIと被らないように初期位置を下に */
   left: 50%;
   transform: translateX(-50%);
-  width: 320px;
+  width: min(320px, calc(100vw - 16px));
   aspect-ratio: 16 / 9;
   z-index: 5;
   background: #000;
@@ -141,6 +141,8 @@ select {
   box-shadow: var(--glass-shadow);
   border: 1px solid var(--glass-border);
   resize: both;
+  cursor: move;
+  touch-action: none;
   min-width: 160px;
   min-height: 90px;
   will-change: transform, top, left;
@@ -171,6 +173,7 @@ select {
   border-radius: 0;
   border: none;
   resize: none;
+  cursor: default;
 }
 
 .video-container.background-mode .video-controls {
@@ -272,10 +275,17 @@ body.drag-over::after {
   opacity: 1;
 }
 
+@media (hover: none) {
+  .video-container .video-controls {
+    opacity: 1;
+  }
+}
+
 .video-handle {
   cursor: move;
   color: #fff;
   font-size: 1.125rem;
+  touch-action: none;
 }
 
 .mini-btn {
@@ -632,6 +642,7 @@ body.mono-filter.drag-over::after {
   border: none;
   color: var(--text-muted);
   padding: 0.375rem 1rem;
+  white-space: nowrap;
   border-radius: var(--radius-sm);
   cursor: pointer;
   font-size: 0.85rem;
@@ -1640,6 +1651,7 @@ select option {
   align-items: center;
   padding: 0.25rem 0.4375rem;
   background: transparent;
+  color: var(--text-main);
   gap: 0.5rem 0.375rem;
   font-weight: 600;
   font-size: 0.8rem;
@@ -1821,6 +1833,14 @@ select option {
     font-size: 0.9rem;
   }
 
+  /* 狭い画面では余白を詰めて「File/Mic」ラベルが折り返さないようにする */
+  .toggle-btn {
+    padding: 0.375rem 0.5rem;
+  }
+  .input-toggle-group {
+    flex-shrink: 0;
+  }
+
   .top-bar {
     position: relative;
     flex-direction: column;
@@ -1863,11 +1883,11 @@ select option {
     gap: 0.5rem;
   }
 
-  /* Stack controls vertically to avoid squashing and let each row breathe */
+  /* Stack controls vertically: transport on its own row, volume and mode select share the bottom row */
   .main-controls {
-    display: flex;
-    flex-direction: column;
-    align-items: stretch;
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: center;
     gap: 0.5rem;
   }
 
@@ -1878,14 +1898,19 @@ select option {
   }
 
   .control-group.left {
-    display: none; /* Volume is hidden on mobile, so drop the empty row. */
+    display: flex;
+    grid-column: 1;
+    grid-row: 2;
+    min-width: 0;
   }
   .control-group.center {
-    order: 2;
+    grid-column: 1 / -1;
+    grid-row: 1;
     display: flex;
     flex-wrap: nowrap;
     gap: 0.5rem;
     justify-content: center;
+    justify-self: center;
     align-items: center;
     overflow-x: auto;
     scroll-padding-left: 0.75rem;
@@ -1893,16 +1918,18 @@ select option {
     -webkit-overflow-scrolling: touch;
     scrollbar-width: none;
     margin: 0;
-    width: 100%;
+    width: auto;
   }
   .control-group.center::-webkit-scrollbar {
     display: none;
   }
   .control-group.right {
-    order: 3;
+    grid-column: 2;
+    grid-row: 2;
     display: flex;
     gap: 0.5rem;
     justify-content: flex-end;
+    width: auto;
   }
 
   .ctrl-btn.play-btn {
@@ -1945,7 +1972,13 @@ select option {
   }
 
   .volume-controls {
-    display: none; /* Hide volume slider on mobile to save space, use system volume */
+    display: flex;
+    width: 100%;
+    max-width: 150px;
+  }
+  .volume-controls input[type="range"] {
+    flex: 1;
+    min-width: 0;
   }
 
   .mode-select {
@@ -2016,7 +2049,11 @@ select option {
   }
 
   .control-group.left {
-    display: none;
+    display: flex;
+    grid-column: 1;
+    grid-row: 2;
+    justify-self: stretch;
+    align-items: center;
   }
 
   .control-group.center {
@@ -2025,13 +2062,15 @@ select option {
     gap: 0.5rem;
     justify-self: center;
     overflow: visible;
-    grid-column: 2;
+    grid-column: 1 / -1;
+    grid-row: 1;
   }
 
   .control-group.right {
     width: auto;
     justify-self: end;
     grid-column: 3;
+    grid-row: 2;
   }
 
   .mode-select {
@@ -2070,7 +2109,7 @@ select option {
   }
 
   .volume-controls {
-    width: min(220px, 45vw);
+    width: 100%;
   }
 
   /* Settings modal sizing on phones (non-fullscreen) */
@@ -2112,17 +2151,17 @@ select option {
   }
 
   .control-group.right {
-    width: 100%;
-    justify-content: space-between;
+    width: auto;
+    justify-content: flex-end;
   }
 
   .mode-select {
-    flex: 1;
-    min-width: 0;
+    flex: 0 0 auto;
+    min-width: 100px;
   }
 
   .volume-controls {
-    width: min(240px, 60vw);
+    width: 100%;
   }
 
   /* Settings modal should feel native on phones */
@@ -2184,18 +2223,28 @@ select option {
     min-width: 0;
   }
 
+  .control-group.left {
+    display: flex;
+    grid-column: 1;
+    grid-row: 1;
+    justify-self: start;
+    align-items: center;
+  }
+
   .control-group.center {
     width: auto;
     margin-bottom: 0;
     gap: 0.75rem;
     justify-self: center;
     grid-column: 2;
+    grid-row: 1;
   }
 
   .control-group.right {
     width: auto;
     justify-self: end;
     grid-column: 3;
+    grid-row: 1;
   }
 }
 /* Sort Dropdown */
