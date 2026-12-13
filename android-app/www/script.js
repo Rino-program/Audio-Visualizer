@@ -80,6 +80,13 @@ const state = {
     mirror: false,
     rainbow: true,
     fixedColor: "#4facfe",
+    backgroundColor: "#0a0a0f",
+    uiTextColor: "#f8fafc",
+    uiPanelColor: "#0f172a",
+    uiAccentColor: "#6366f1",
+    uiAccent2Color: "#06b6d4",
+    monoFilter: false,
+    monoFilterVideo: false,
     showLabels: true,
     persistSettings: true,
     lowPowerMode: false,
@@ -659,6 +666,11 @@ function updateMediaSessionMetadata() {
     }
   }
 
+  const placeholderAccent = normalizeHexColor(
+    state.settings.uiAccentColor,
+    "#6366f1",
+  );
+  const placeholderSrc = `data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect fill="%23${placeholderAccent.slice(1)}" width="100" height="100"/><text x="50" y="60" text-anchor="middle" font-size="40" fill="${onContrastColor(parseHexColor(placeholderAccent, "#6366f1"))}">♫</text></svg>`;
   const artwork = meta.artwork
     ? [
         {
@@ -669,17 +681,17 @@ function updateMediaSessionMetadata() {
       ]
     : [
         {
-          src: 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect fill="%236366f1" width="100" height="100"/><text x="50" y="60" text-anchor="middle" font-size="40" fill="white">♫</text></svg>',
+          src: placeholderSrc,
           sizes: "96x96",
           type: "image/svg+xml",
         },
         {
-          src: 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect fill="%236366f1" width="100" height="100"/><text x="50" y="60" text-anchor="middle" font-size="40" fill="white">♫</text></svg>',
+          src: placeholderSrc,
           sizes: "128x128",
           type: "image/svg+xml",
         },
         {
-          src: 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect fill="%236366f1" width="100" height="100"/><text x="50" y="60" text-anchor="middle" font-size="40" fill="white">♫</text></svg>',
+          src: placeholderSrc,
           sizes: "256x256",
           type: "image/svg+xml",
         },
@@ -761,6 +773,50 @@ const COLOR_PRESETS = [
   { name: "Sakura", color: "#ff9ff3" },
   { name: "Ocean", color: "#4facfe" },
   { name: "Flame", color: "#eb4d4b" },
+];
+
+// テーマプリセット（名前は英字表記で統一。rainbow は Monochrome のみ変更する）
+const THEME_PRESETS = [
+  {
+    name: "Dark",
+    backgroundColor: "#0a0a0f",
+    uiTextColor: "#f8fafc",
+    uiPanelColor: "#0f172a",
+    uiAccentColor: "#6366f1",
+    uiAccent2Color: "#06b6d4",
+    fixedColor: "#4facfe",
+    monoFilter: false,
+  },
+  {
+    name: "Light",
+    backgroundColor: "#ffffff",
+    uiTextColor: "#1e293b",
+    uiPanelColor: "#f8fafc",
+    uiAccentColor: "#6366f1",
+    uiAccent2Color: "#06b6d4",
+    fixedColor: "#6366f1",
+    monoFilter: false,
+  },
+  {
+    name: "Monochrome",
+    backgroundColor: "#ffffff",
+    uiTextColor: "#000000",
+    uiPanelColor: "#ffffff",
+    uiAccentColor: "#000000",
+    uiAccent2Color: "#000000",
+    fixedColor: "#000000",
+    monoFilter: true,
+  },
+  {
+    name: "Sepia",
+    backgroundColor: "#f5efe0",
+    uiTextColor: "#3f2f23",
+    uiPanelColor: "#fbf6e9",
+    uiAccentColor: "#b45309",
+    uiAccent2Color: "#b45309",
+    fixedColor: "#b45309",
+    monoFilter: false,
+  },
 ];
 
 const LIBRARY_STORAGE_KEY = "audioVisualizerLibraryV1";
@@ -2225,15 +2281,136 @@ function calculateUIHeights() {
 }
 
 // ============== SETTINGS ==============
-function applyUiTransparency(source = state.settings) {
+function parseHexColor(value, fallback) {
+  const hex =
+    typeof value === "string" && /^#[0-9a-fA-F]{6}$/.test(value)
+      ? value
+      : fallback;
+  return [
+    parseInt(hex.slice(1, 3), 16),
+    parseInt(hex.slice(3, 5), 16),
+    parseInt(hex.slice(5, 7), 16),
+  ];
+}
+
+function normalizeHexColor(value, fallback) {
+  const hex =
+    typeof value === "string" && /^#[0-9a-fA-F]{6}$/.test(value)
+      ? value
+      : fallback;
+  return hex.toLowerCase();
+}
+
+// 薄文字色は文字色60%＋パネル色40%の混色（特定パネル上で目立ちにくい固定色）
+function mutedColorRgb(source = state.settings) {
+  const textRgb = parseHexColor(source.uiTextColor, "#f8fafc");
+  const panelRgb = parseHexColor(source.uiPanelColor, "#0f172a");
+  return textRgb.map((c, i) => Math.round(c * 0.6 + panelRgb[i] * 0.4));
+}
+
+function textColorRgba(alpha) {
+  const [r, g, b] = parseHexColor(state.settings.uiTextColor, "#f8fafc");
+  return `rgba(${r},${g},${b},${alpha})`;
+}
+
+function panelColorRgba(alpha) {
+  const [r, g, b] = parseHexColor(state.settings.uiPanelColor, "#0f172a");
+  return `rgba(${r},${g},${b},${alpha})`;
+}
+
+function mutedColorCss() {
+  const [r, g, b] = mutedColorRgb();
+  return `rgb(${r},${g},${b})`;
+}
+
+// 強調色の上に乗る文字色。デフォルトの青紫では従来通り白を優先する
+function onContrastColor(rgb) {
+  const lin = rgb.map((c) => {
+    const v = c / 255;
+    return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+  });
+  const lum = 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2];
+  const contrastBlack = (lum + 0.05) / 0.05;
+  const contrastWhite = 1.05 / (lum + 0.05);
+  return contrastBlack > contrastWhite * 1.25 ? "#000000" : "#ffffff";
+}
+
+function lightenHexColor(hex, amount = 0.08) {
+  const [r, g, b] = parseHexColor(hex, "#6366f1").map((c) => c / 255);
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const lightness = (max + min) / 2;
+  const delta = max - min;
+  let hue = 0;
+  if (delta > 0) {
+    if (max === r) hue = ((g - b) / delta) % 6;
+    else if (max === g) hue = (b - r) / delta + 2;
+    else hue = (r - g) / delta + 4;
+    hue *= 60;
+    if (hue < 0) hue += 360;
+  }
+  const saturation =
+    delta === 0 ? 0 : delta / (1 - Math.abs(2 * lightness - 1) || 1);
+  const l = Math.min(1, Math.max(0, lightness + amount));
+  const chroma = (1 - Math.abs(2 * l - 1)) * saturation;
+  const x = chroma * (1 - Math.abs(((hue / 60) % 2) - 1));
+  const m = l - chroma / 2;
+  let rr = 0;
+  let gg = 0;
+  let bb = 0;
+  if (hue < 60) [rr, gg, bb] = [chroma, x, 0];
+  else if (hue < 120) [rr, gg, bb] = [x, chroma, 0];
+  else if (hue < 180) [rr, gg, bb] = [0, chroma, x];
+  else if (hue < 240) [rr, gg, bb] = [0, x, chroma];
+  else if (hue < 300) [rr, gg, bb] = [x, 0, chroma];
+  else [rr, gg, bb] = [chroma, 0, x];
+  const toHex = (v) =>
+    Math.round((v + m) * 255)
+      .toString(16)
+      .padStart(2, "0");
+  return `#${toHex(rr)}${toHex(gg)}${toHex(bb)}`;
+}
+
+function applyThemeColors(source = state.settings) {
+  const textHex = normalizeHexColor(source.uiTextColor, "#f8fafc");
+  const panelHex = normalizeHexColor(source.uiPanelColor, "#0f172a");
+  const accentHex = normalizeHexColor(source.uiAccentColor, "#6366f1");
+  const accent2Hex = normalizeHexColor(source.uiAccent2Color, "#06b6d4");
+  const textRgb = parseHexColor(textHex, "#f8fafc");
+  const panelRgb = parseHexColor(panelHex, "#0f172a");
+  const accentRgb = parseHexColor(accentHex, "#6366f1");
+  const accent2Rgb = parseHexColor(accent2Hex, "#06b6d4");
+  const [mr, mg, mb] = mutedColorRgb(source);
   const raw = Number(source.uiTransparency);
   const percent = Number.isFinite(raw)
     ? Math.min(90, Math.max(0, raw))
     : 40;
-  document.documentElement.style.setProperty(
-    "--glass-alpha",
-    String(1 - percent / 100),
+  const panelAlpha = String(Number((1 - percent / 100).toFixed(2)));
+  const style = document.documentElement.style;
+  style.setProperty("--text-main", textHex);
+  style.setProperty("--text-muted", `rgb(${mr},${mg},${mb})`);
+  style.setProperty("--bg-color", panelHex);
+  style.setProperty("--text-rgb", textRgb.join(", "));
+  style.setProperty("--panel-rgb", panelRgb.join(", "));
+  style.setProperty("--glass-border", `rgba(${textRgb.join(",")},0.12)`);
+  style.setProperty("--glass-highlight", `rgba(${textRgb.join(",")},0.05)`);
+  style.setProperty("--glass-alpha", panelAlpha);
+  style.setProperty("--glass-bg", `rgba(${panelRgb.join(",")},${panelAlpha})`);
+  style.setProperty("--primary", accentHex);
+  style.setProperty("--primary-hover", lightenHexColor(accentHex, 0.08));
+  style.setProperty("--primary-rgb", accentRgb.join(", "));
+  style.setProperty("--accent", accent2Hex);
+  style.setProperty("--accent-rgb", accent2Rgb.join(", "));
+  style.setProperty("--on-primary", onContrastColor(accentRgb));
+  document.body.classList.toggle("mono-filter", source.monoFilter === true);
+  document.body.classList.toggle(
+    "mono-filter-video",
+    source.monoFilter === true && source.monoFilterVideo === true,
   );
+}
+
+function applyUiTransparency(source = state.settings) {
+  applyThemeColors(source);
 }
 
 function applyUiScale(reflow = true) {
@@ -2269,6 +2446,20 @@ function loadSettings() {
       }
       // 旧バージョンの描画モード設定を削除
       delete state.settings.renderMode;
+      // テーマ色は #rrggbb 形式以外をデフォルトへ戻す
+      const themeDefaults = {
+        backgroundColor: "#0a0a0f",
+        uiTextColor: "#f8fafc",
+        uiPanelColor: "#0f172a",
+        uiAccentColor: "#6366f1",
+        uiAccent2Color: "#06b6d4",
+      };
+      for (const [key, fallback] of Object.entries(themeDefaults)) {
+        state.settings[key] = normalizeHexColor(state.settings[key], fallback);
+      }
+      state.settings.monoFilter = state.settings.monoFilter === true;
+      state.settings.monoFilterVideo =
+        state.settings.monoFilterVideo === true;
       // グロー有効なのに強度0だと何も見えないため補正する
       if (state.settings.glowEnabled && !(state.settings.glowStrength > 0)) {
         state.settings.glowStrength = 20;
@@ -3243,10 +3434,15 @@ function setupSettingsInputs() {
       }
     };
   }
+  // 色の手動変更ではモノクロフィルターを自動で解除する
+  const disableMonoFilter = () => {
+    editableSettings().monoFilter = false;
+  };
   const rainbowCheckbox = $("rainbowCheckbox");
   if (rainbowCheckbox) {
     rainbowCheckbox.onchange = (e) => {
       setSetting("rainbow", e.target.checked);
+      disableMonoFilter();
     };
   }
   const mirrorCheckbox = $("mirrorCheckbox");
@@ -3298,6 +3494,48 @@ function setupSettingsInputs() {
   if (fixedColorPicker) {
     fixedColorPicker.oninput = (e) => {
       setSetting("fixedColor", e.target.value);
+      disableMonoFilter();
+    };
+  }
+  const backgroundColorPicker = $("backgroundColorPicker");
+  if (backgroundColorPicker) {
+    backgroundColorPicker.oninput = (e) => {
+      setSetting("backgroundColor", e.target.value);
+      disableMonoFilter();
+    };
+  }
+  const uiTextColorPicker = $("uiTextColorPicker");
+  if (uiTextColorPicker) {
+    uiTextColorPicker.oninput = (e) => {
+      setSetting("uiTextColor", e.target.value);
+      disableMonoFilter();
+    };
+  }
+  const uiPanelColorPicker = $("uiPanelColorPicker");
+  if (uiPanelColorPicker) {
+    uiPanelColorPicker.oninput = (e) => {
+      setSetting("uiPanelColor", e.target.value);
+      disableMonoFilter();
+    };
+  }
+  const uiAccentColorPicker = $("uiAccentColorPicker");
+  if (uiAccentColorPicker) {
+    uiAccentColorPicker.oninput = (e) => {
+      setSetting("uiAccentColor", e.target.value);
+      disableMonoFilter();
+    };
+  }
+  const uiAccent2ColorPicker = $("uiAccent2ColorPicker");
+  if (uiAccent2ColorPicker) {
+    uiAccent2ColorPicker.oninput = (e) => {
+      setSetting("uiAccent2Color", e.target.value);
+      disableMonoFilter();
+    };
+  }
+  const monoFilterVideoCheckbox = $("monoFilterVideoCheckbox");
+  if (monoFilterVideoCheckbox) {
+    monoFilterVideoCheckbox.onchange = (e) => {
+      setSetting("monoFilterVideo", e.target.checked);
     };
   }
   const changeModeSelect = $("changeModeSelect");
@@ -3681,23 +3919,54 @@ function setupSettingsTransfer() {
 }
 
 function setupPresets() {
-  const list = $("colorPresetList");
-  if (!list) return;
+  const themeList = $("themePresetList");
+  if (themeList) {
+    THEME_PRESETS.forEach((p, index) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "theme-preset-btn";
+      btn.dataset.themeIndex = String(index);
+      btn.style.backgroundColor = p.backgroundColor;
+      btn.style.color = p.uiTextColor;
+      btn.textContent = p.name;
+      btn.setAttribute("aria-pressed", "false");
+      btn.onclick = () => {
+        const s = editableSettings();
+        s.backgroundColor = p.backgroundColor;
+        s.uiTextColor = p.uiTextColor;
+        s.uiPanelColor = p.uiPanelColor;
+        s.uiAccentColor = p.uiAccentColor;
+        s.uiAccent2Color = p.uiAccent2Color;
+        s.fixedColor = p.fixedColor;
+        s.monoFilter = p.monoFilter;
+        if (p.name === "Monochrome") {
+          s.rainbow = false;
+        }
+        applySettingsToUI(s);
+        showOverlay(t("overlay.colorApplied", { name: p.name }));
+      };
+      themeList.appendChild(btn);
+    });
+  }
 
-  COLOR_PRESETS.forEach((p) => {
-    const btn = document.createElement("div");
-    btn.className = "color-preset-btn";
-    btn.style.backgroundColor = p.color;
-    btn.textContent = p.name;
-    btn.onclick = () => {
-      const s = editableSettings();
-      s.fixedColor = p.color;
-      s.rainbow = false;
-      applySettingsToUI(s);
-      showOverlay(t("overlay.colorApplied", { name: p.name }));
-    };
-    list.appendChild(btn);
-  });
+  const list = $("colorPresetList");
+  if (list) {
+    COLOR_PRESETS.forEach((p) => {
+      const btn = document.createElement("div");
+      btn.className = "color-preset-btn";
+      btn.style.backgroundColor = p.color;
+      btn.textContent = p.name;
+      btn.onclick = () => {
+        const s = editableSettings();
+        s.fixedColor = p.color;
+        s.rainbow = false;
+        s.monoFilter = false;
+        applySettingsToUI(s);
+        showOverlay(t("overlay.colorApplied", { name: p.name }));
+      };
+      list.appendChild(btn);
+    });
+  }
 
   [1, 2, 3].forEach((slot) => {
     $(`savePreset${slot}`).onclick = () => savePreset(slot);
@@ -3842,6 +4111,59 @@ function applySettingsToUI(source) {
   if (balanceValue)
     balanceValue.textContent = formatBalanceValue(s.balance || 0);
   $("fixedColorPicker").value = s.fixedColor;
+  const backgroundColorPicker = $("backgroundColorPicker");
+  if (backgroundColorPicker) {
+    backgroundColorPicker.value = normalizeHexColor(
+      s.backgroundColor,
+      "#0a0a0f",
+    );
+  }
+  const uiTextColorPicker = $("uiTextColorPicker");
+  if (uiTextColorPicker) {
+    uiTextColorPicker.value = normalizeHexColor(s.uiTextColor, "#f8fafc");
+  }
+  const uiPanelColorPicker = $("uiPanelColorPicker");
+  if (uiPanelColorPicker) {
+    uiPanelColorPicker.value = normalizeHexColor(s.uiPanelColor, "#0f172a");
+  }
+  const uiAccentColorPicker = $("uiAccentColorPicker");
+  if (uiAccentColorPicker) {
+    uiAccentColorPicker.value = normalizeHexColor(
+      s.uiAccentColor,
+      "#6366f1",
+    );
+  }
+  const uiAccent2ColorPicker = $("uiAccent2ColorPicker");
+  if (uiAccent2ColorPicker) {
+    uiAccent2ColorPicker.value = normalizeHexColor(
+      s.uiAccent2Color,
+      "#06b6d4",
+    );
+  }
+  const monoFilterVideoCheckbox = $("monoFilterVideoCheckbox");
+  if (monoFilterVideoCheckbox) {
+    monoFilterVideoCheckbox.checked = !!s.monoFilterVideo;
+    monoFilterVideoCheckbox.disabled = s.monoFilter !== true;
+  }
+  document.querySelectorAll(".theme-preset-btn").forEach((btn) => {
+    const preset = THEME_PRESETS[Number(btn.dataset.themeIndex)];
+    const matches =
+      !!preset &&
+      normalizeHexColor(s.backgroundColor, "#0a0a0f") ===
+        preset.backgroundColor &&
+      normalizeHexColor(s.uiTextColor, "#f8fafc") === preset.uiTextColor &&
+      normalizeHexColor(s.uiPanelColor, "#0f172a") ===
+        preset.uiPanelColor &&
+      normalizeHexColor(s.uiAccentColor, "#6366f1") ===
+        preset.uiAccentColor &&
+      normalizeHexColor(s.uiAccent2Color, "#06b6d4") ===
+        preset.uiAccent2Color &&
+      s.fixedColor === preset.fixedColor &&
+      (s.monoFilter === true) === preset.monoFilter &&
+      (preset.name !== "Monochrome" || s.rainbow === false);
+    btn.classList.toggle("active", matches);
+    btn.setAttribute("aria-pressed", matches ? "true" : "false");
+  });
   $("changeModeSelect").value = s.changeMode || "off";
   $("sandModeCheckbox").checked = !!s.sandMode;
   $("sandFallRateSlider").value = s.sandFallRate;
@@ -3938,6 +4260,7 @@ function applyRuntimeSettings() {
   applyCanvasResolution();
   if (!state.settings.resumePlayback) clearPlaybackState();
   applyKeepScreenOn();
+  applyThemeColors(state.settings);
   applyUiScale();
   invalidateRender(3);
 }
@@ -6332,7 +6655,7 @@ function paintClearedCanvas() {
     if (transparent) {
       ctx.clearRect(0, 0, cv.width, cv.height);
     } else {
-      ctx.fillStyle = "#0a0a0f";
+      ctx.fillStyle = state.settings.backgroundColor || "#0a0a0f";
       ctx.fillRect(0, 0, cv.width, cv.height);
     }
   } catch (error) {
@@ -6480,7 +6803,7 @@ function updateResourceMonitor() {
   const renderEl = $("renderValue");
   if (renderEl) {
     renderEl.textContent = "Canvas2D";
-    renderEl.style.color = "#4fc3f7";
+    renderEl.style.color = mutedColorCss();
   }
 }
 
@@ -6626,7 +6949,7 @@ function draw(ts = 0) {
       ctx.clearRect(0, 0, W, H);
     } else {
       // 通常時は背景色で塗りつぶし
-      ctx.fillStyle = "#0a0a0f";
+      ctx.fillStyle = state.settings.backgroundColor || "#0a0a0f";
       ctx.fillRect(0, 0, W, H);
     }
 
@@ -6894,7 +7217,7 @@ function drawBarsFromDisplay(display, colors, maxH, drawH, drawStartY) {
 
     // ピーク強調（オプション）
     if (v > 0.7) {
-      ctx.fillStyle = "#ffffff";
+      ctx.fillStyle = textColorRgba(1);
       ctx.globalAlpha = 0.4;
       ctx.fillRect(x, drawStartY + drawH - h, barWidth, 4 * px); // トップライン
       ctx.globalAlpha = visualizerBaseAlpha;
@@ -6947,8 +7270,8 @@ function drawFrequencyLabels(drawH, drawStartY, mirrored = false) {
     0,
     y + 5 * px,
   );
-  gradient.addColorStop(0, "rgba(0,0,0,0)");
-  gradient.addColorStop(1, "rgba(0,0,0,0.58)");
+  gradient.addColorStop(0, panelColorRgba(0));
+  gradient.addColorStop(1, panelColorRgba(0.58));
   ctx.fillStyle = gradient;
   ctx.fillRect(0, y - 24 * px, W, 29 * px);
 
@@ -6984,9 +7307,9 @@ function drawFrequencyLabels(drawH, drawStartY, mirrored = false) {
     if (Math.abs(x - lastX) < minGap) return;
     lastX = x;
     const text = formatFrequencyLabel(freq);
-    ctx.strokeStyle = "rgba(0,0,0,0.8)";
+    ctx.strokeStyle = panelColorRgba(0.8);
     ctx.strokeText(text, x, y);
-    ctx.fillStyle = "rgba(255,255,255,0.82)";
+    ctx.fillStyle = textColorRgba(0.82);
     ctx.fillText(text, x, y);
   });
 
@@ -7196,7 +7519,9 @@ function drawSpectrum(fd, maxH, drawH, drawStartY) {
   ctx.fillStyle = grad;
   ctx.fill();
 
-  ctx.strokeStyle = state.settings.rainbow ? `hsl(${hue}, 80%, 80%)` : "#fff";
+  ctx.strokeStyle = state.settings.rainbow
+    ? `hsl(${hue}, 80%, 80%)`
+    : textColorRgba(1);
   ctx.lineWidth = 2 * renderPixelScale;
   ctx.stroke();
 }
@@ -7346,7 +7671,7 @@ function drawMonitor(fd, maxH, drawH, drawStartY) {
   let boxH = sideBoxH;
   let finalBoxH = boxH;
 
-  ctx.fillStyle = "rgba(0,0,0,0.78)";
+  ctx.fillStyle = panelColorRgba(0.78);
   ctx.strokeStyle = state.settings.rainbow
     ? `hsl(${hue}, 80%, 60%)`
     : state.settings.fixedColor;
@@ -7357,21 +7682,25 @@ function drawMonitor(fd, maxH, drawH, drawStartY) {
   ctx.font = `${compact ? 11 : 12}px monospace`;
   let y = boxY + padding + (compact ? 10 : 11);
 
-  ctx.fillStyle = "#4fc3f7";
+  ctx.fillStyle = textColorRgba(1);
   ctx.fillText("◆ MONITOR", boxX + padding, y);
   if (!compact) {
-    ctx.fillStyle = "#bbb";
+    ctx.fillStyle = mutedColorCss();
     ctx.fillText("AUDIO ANALYSIS", boxX + padding + 75, y);
   }
   y += lineH;
 
-  ctx.fillStyle = "#fff";
+  ctx.fillStyle = textColorRgba(1);
   const peakColor =
-    maxRaw < 100 ? "#4fc3f7" : maxRaw < 180 ? "#fff" : "#ff6b6b";
+    maxRaw < 100
+      ? mutedColorCss()
+      : maxRaw < 180
+        ? textColorRgba(1)
+        : "#ff6b6b";
   ctx.fillStyle = peakColor;
   ctx.fillText(`PEAK: ${maxRaw}/255  dB: ${dbDisplay}dB`, boxX + padding, y);
   y += lineH;
-  ctx.fillStyle = "#fff";
+  ctx.fillStyle = textColorRgba(1);
   ctx.fillText(
     `RMS: ${(rms * 100).toFixed(1)}%  Crest: ${crestFactor}`,
     boxX + padding,
@@ -7388,7 +7717,7 @@ function drawMonitor(fd, maxH, drawH, drawStartY) {
       const bandX = boxX + padding + textColW;
       let yB = boxY + padding + (compact ? 10 : 11);
 
-      ctx.fillStyle = "#4fc3f7";
+      ctx.fillStyle = textColorRgba(1);
       ctx.fillText("◆ FREQ BANDS", bandX, yB);
       yB += lineH;
 
@@ -7412,11 +7741,11 @@ function drawMonitor(fd, maxH, drawH, drawStartY) {
           }
           bandVal = s / Math.max(1, bandCount);
         }
-        ctx.fillStyle = "#bbb";
+        ctx.fillStyle = mutedColorCss();
         ctx.fillText(b.name, bandX, yB + bandHeight - 1);
         const barX = bandX + bandLabelW;
         const barW = Math.max(40, boxX + boxW - padding - barX);
-        ctx.fillStyle = "#1a1a1a";
+        ctx.fillStyle = textColorRgba(0.18);
         ctx.fillRect(barX, yB, barW, bandHeight);
         const w = (bandVal / 255) * barW;
         const bandRatio = bandVal / 255;
@@ -7433,7 +7762,7 @@ function drawMonitor(fd, maxH, drawH, drawStartY) {
         yB += bandHeight + bandGap;
       }
     } else {
-      ctx.fillStyle = "#4fc3f7";
+      ctx.fillStyle = textColorRgba(1);
       ctx.fillText("◆ FREQ BANDS", boxX + padding, y);
       y += lineH;
 
@@ -7457,11 +7786,11 @@ function drawMonitor(fd, maxH, drawH, drawStartY) {
           }
           bandVal = s / Math.max(1, bandCount);
         }
-        ctx.fillStyle = "#bbb";
+        ctx.fillStyle = mutedColorCss();
         ctx.fillText(b.name, boxX + padding, y + bandHeight - 1);
         const barX = boxX + padding + (compact ? 92 : 100);
         const barW = boxW - padding * 2 - (compact ? 92 : 100);
-        ctx.fillStyle = "#1a1a1a";
+        ctx.fillStyle = textColorRgba(0.18);
         ctx.fillRect(barX, y, barW, bandHeight);
         const w = (bandVal / 255) * barW;
         const bandRatio = bandVal / 255;

@@ -21,11 +21,16 @@
   --bg-color: #0f172a;
   --text-main: #f8fafc;
   --text-muted: #94a3b8;
+  --text-rgb: 248, 250, 252;
+  --panel-rgb: 15, 23, 42;
+  --primary-rgb: 99, 102, 241;
+  --accent-rgb: 6, 182, 212;
+  --on-primary: #ffffff;
 
   --glass-alpha: 0.6;
   --glass-bg: rgba(15, 23, 42, var(--glass-alpha, 0.6));
-  --glass-border: rgba(255, 255, 255, 0.08);
-  --glass-highlight: rgba(255, 255, 255, 0.05);
+  --glass-border: rgba(var(--text-rgb), 0.08);
+  --glass-highlight: rgba(var(--text-rgb), 0.05);
   --glass-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.36);
 
   --radius-sm: 0.5rem;
@@ -105,7 +110,7 @@ select {
 
 /* Better default focus (keyboard / accessibility) */
 :focus-visible {
-  outline: 2px solid rgba(99, 102, 241, 0.65);
+  outline: 2px solid rgba(var(--primary-rgb), 0.65);
   outline-offset: 2px;
 }
 
@@ -207,7 +212,7 @@ body.drag-over::after {
   left: 0;
   width: 100%;
   height: 100%;
-  background: rgba(99, 102, 241, 0.2);
+  background: rgba(var(--primary-rgb), 0.2);
   border: 4px dashed var(--primary);
   z-index: 9999;
   display: flex;
@@ -276,16 +281,16 @@ body.drag-over::after {
 .mini-btn {
   background: none;
   border: none;
-  color: #fff;
+  color: var(--text-main);
   cursor: pointer;
   font-size: 0.875rem;
   padding: 4px;
 }
 
 .action-btn {
-  background: rgba(255, 255, 255, 0.1);
+  background: rgba(var(--text-rgb), 0.1);
   border: 1px solid var(--glass-border);
-  color: #fff;
+  color: var(--text-main);
   padding: 0.375rem 0.625rem;
   border-radius: 0.375rem;
   cursor: pointer;
@@ -300,7 +305,7 @@ body.drag-over::after {
   justify-content: center;
 }
 .action-btn:hover {
-  background: rgba(255, 255, 255, 0.2);
+  background: rgba(var(--text-rgb), 0.2);
 }
 
 /* Help Tab Styles */
@@ -313,7 +318,7 @@ body.drag-over::after {
 }
 
 .shortcut-list li {
-  background: rgba(255, 255, 255, 0.05);
+  background: rgba(var(--text-rgb), 0.05);
   padding: 8px 12px;
   border-radius: 6px;
   display: flex;
@@ -323,7 +328,7 @@ body.drag-over::after {
 }
 
 .shortcut-list li span {
-  background: rgba(255, 255, 255, 0.2);
+  background: rgba(var(--text-rgb), 0.2);
   padding: 2px 6px;
   border-radius: 4px;
   font-family: monospace;
@@ -353,6 +358,38 @@ body.drag-over::after {
 }
 .color-preset-btn:hover {
   transform: scale(1.05);
+}
+.theme-preset-btn {
+  height: 30px;
+  border-radius: 4px;
+  border: 1px solid var(--glass-border);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.7rem;
+  font-family: inherit;
+  padding: 0;
+}
+.theme-preset-btn:hover {
+  transform: scale(1.05);
+}
+.theme-preset-btn.active {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+/* Monochrome preset: desaturate UI only (canvas and video excluded by default) */
+body.mono-filter #uiLayer,
+body.mono-filter .modal,
+body.mono-filter #persistentControls,
+body.mono-filter .overlay-msg {
+  filter: grayscale(1);
+}
+body.mono-filter.mono-filter-video #videoContainer {
+  filter: grayscale(1);
+}
+body.mono-filter.drag-over::after {
+  filter: grayscale(1);
 }
 
 /* UI Layer */
@@ -461,7 +498,7 @@ body.drag-over::after {
   border: 1px solid var(--glass-border);
   border-radius: var(--radius-md);
   padding: 8px;
-  background: rgba(255, 255, 255, 0.02);
+  background: rgba(var(--text-rgb), 0.02);
   max-height: 260px;
   overflow-y: auto;
 }
@@ -518,8 +555,8 @@ body.drag-over::after {
   border-radius: 0.5rem;
   background: radial-gradient(
     circle at 30% 30%,
-    rgba(255, 255, 255, 0.35),
-    rgba(79, 172, 254, 0.25)
+    rgba(var(--text-rgb), 0.35),
+    rgba(var(--accent-rgb), 0.25)
   );
   background-size: contain;
   background-position: center;
@@ -608,13 +645,13 @@ body.drag-over::after {
 
 .toggle-btn.active {
   background: var(--primary);
-  color: #fff;
-  box-shadow: 0 2px 8px rgba(99, 102, 241, 0.4);
+  color: var(--on-primary);
+  box-shadow: 0 2px 8px rgba(var(--primary-rgb), 0.4);
 }
 
 /* Icon Buttons */
 .icon-btn {
-  background: rgba(255, 255, 255, 0.05);
+  background: rgba(var(--text-rgb), 0.05);
   border: 1px solid var(--glass-border);
   color: var(--text-main);
   width: 2.5rem;
@@ -631,13 +668,13 @@ body.drag-over::after {
 }
 
 .icon-btn:hover {
-  background: rgba(255, 255, 255, 0.15);
+  background: rgba(var(--text-rgb), 0.15);
   transform: translateY(-1px);
 }
 
 .icon-btn.active {
   color: var(--accent);
-  background: rgba(6, 182, 212, 0.15);
+  background: rgba(var(--accent-rgb), 0.15);
   border-color: var(--accent);
 }
 
@@ -677,7 +714,7 @@ input[type="range"] {
   left: 0;
   right: 0;
   height: 0.25rem;
-  background: rgba(255, 255, 255, 0.12);
+  background: rgba(var(--text-rgb), 0.12);
   border-radius: 999px;
   overflow: hidden;
   pointer-events: none;
@@ -689,7 +726,7 @@ input[type="range"] {
   top: 0;
   bottom: 0;
   width: 0%;
-  background: rgba(255, 255, 255, 0.2);
+  background: rgba(var(--text-rgb), 0.2);
 }
 
 .seek-fill {
@@ -700,8 +737,8 @@ input[type="range"] {
   width: 0%;
   background: linear-gradient(
     90deg,
-    rgba(79, 172, 254, 0.9),
-    rgba(99, 102, 241, 0.9)
+    rgba(var(--accent-rgb), 0.9),
+    rgba(var(--primary-rgb), 0.9)
   );
 }
 
@@ -712,7 +749,7 @@ input[type="range"] {
   align-items: center;
   padding: 8px 10px;
   border-radius: var(--radius-md);
-  background: rgba(255, 255, 255, 0.06);
+  background: rgba(var(--text-rgb), 0.06);
   border: 1px solid var(--glass-border);
 }
 
@@ -722,8 +759,8 @@ input[type="range"] {
   border-radius: 10px;
   background: radial-gradient(
     circle at 30% 30%,
-    rgba(255, 255, 255, 0.35),
-    rgba(79, 172, 254, 0.25)
+    rgba(var(--text-rgb), 0.35),
+    rgba(var(--accent-rgb), 0.25)
   );
   display: flex;
   align-items: center;
@@ -778,13 +815,13 @@ input[type="range"]:focus {
 input[type="range"]::-webkit-slider-runnable-track {
   width: 100%;
   height: 0.25rem;
-  background: rgba(255, 255, 255, 0.2);
+  background: rgba(var(--text-rgb), 0.2);
   border-radius: 0.125rem;
   transition: var(--transition);
 }
 
 input[type="range"]:hover::-webkit-slider-runnable-track {
-  background: rgba(255, 255, 255, 0.3);
+  background: rgba(var(--text-rgb), 0.3);
 }
 
 input[type="range"]::-webkit-slider-thumb {
@@ -794,12 +831,12 @@ input[type="range"]::-webkit-slider-thumb {
   border-radius: 50%;
   background: var(--text-main);
   margin-top: -0.3125rem; /* Center thumb */
-  box-shadow: 0 0 0 0 rgba(255, 255, 255, 0);
+  box-shadow: 0 0 0 0 rgba(var(--text-rgb), 0);
   transition: var(--transition);
 }
 
 input[type="range"]:hover::-webkit-slider-thumb {
-  box-shadow: 0 0 0 0.375rem rgba(255, 255, 255, 0.1);
+  box-shadow: 0 0 0 0.375rem rgba(var(--text-rgb), 0.1);
   transform: scale(1.1);
 }
 
@@ -860,11 +897,11 @@ input[type="range"]:hover::-webkit-slider-thumb {
   width: 2.5rem;
   height: 2.5rem;
   font-size: 1.2rem;
-  background: rgba(255, 255, 255, 0.05);
+  background: rgba(var(--text-rgb), 0.05);
 }
 
 .ctrl-btn.sm:hover {
-  background: rgba(255, 255, 255, 0.15);
+  background: rgba(var(--text-rgb), 0.15);
 }
 
 .ctrl-btn.play-btn {
@@ -872,13 +909,14 @@ input[type="range"]:hover::-webkit-slider-thumb {
   height: 4rem;
   font-size: 1.8rem;
   background: var(--primary);
-  box-shadow: 0 4px 15px rgba(99, 102, 241, 0.4);
+  color: var(--on-primary);
+  box-shadow: 0 4px 15px rgba(var(--primary-rgb), 0.4);
 }
 
 .ctrl-btn.play-btn:hover {
   background: var(--primary-hover);
   transform: scale(1.05);
-  box-shadow: 0 6px 20px rgba(99, 102, 241, 0.5);
+  box-shadow: 0 6px 20px rgba(var(--primary-rgb), 0.5);
 }
 
 .ctrl-btn.play-btn:active {
@@ -918,7 +956,7 @@ select {
 
 select:hover {
   background-color: rgba(0, 0, 0, 0.5);
-  border-color: rgba(255, 255, 255, 0.2);
+  border-color: rgba(var(--text-rgb), 0.2);
 }
 
 select option {
@@ -971,7 +1009,7 @@ select option {
 
 .playlist-header {
   padding: 0.625rem 0.75rem;
-  background: rgba(255, 255, 255, 0.03);
+  background: rgba(var(--text-rgb), 0.03);
   border-bottom: 1px solid var(--glass-border);
   display: flex;
   flex-direction: row;
@@ -1020,7 +1058,7 @@ select option {
   position: sticky;
   top: 3.625rem;
   z-index: 1;
-  background: rgba(10, 10, 15, 0.6);
+  background: var(--glass-bg);
   border-bottom: 1px solid var(--glass-border);
 }
 
@@ -1046,7 +1084,7 @@ select option {
 
 .playlist-search input {
   width: 100%;
-  background: rgba(255, 255, 255, 0.05);
+  background: rgba(var(--text-rgb), 0.05);
   border: 1px solid var(--glass-border);
   border-radius: var(--radius-sm);
   padding: 0.5rem 0.75rem;
@@ -1058,14 +1096,14 @@ select option {
 
 .playlist-search input:focus {
   border-color: var(--primary);
-  background: rgba(255, 255, 255, 0.1);
+  background: rgba(var(--text-rgb), 0.1);
 }
 
 .playlist-items::-webkit-scrollbar {
   width: 6px;
 }
 .playlist-items::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.2);
+  background: rgba(var(--text-rgb), 0.2);
   border-radius: 3px;
 }
 
@@ -1078,26 +1116,26 @@ select option {
   align-items: center;
   transition: var(--transition);
   margin-bottom: 0.125rem;
-  background: rgba(255, 255, 255, 0.02);
+  background: rgba(var(--text-rgb), 0.02);
   -webkit-user-select: none;
   user-select: none;
   touch-action: manipulation;
 }
 
 .playlist-item:hover {
-  background: rgba(255, 255, 255, 0.08);
+  background: rgba(var(--text-rgb), 0.08);
 }
 
 .playlist-item.active {
-  background: rgba(99, 102, 241, 0.15);
+  background: rgba(var(--primary-rgb), 0.15);
   color: var(--primary);
-  border: 1px solid rgba(99, 102, 241, 0.3);
+  border: 1px solid rgba(var(--primary-rgb), 0.3);
   font-weight: 600;
 }
 
 .playlist-item.dragging {
   opacity: 0.5;
-  background: rgba(99, 102, 241, 0.3);
+  background: rgba(var(--primary-rgb), 0.3);
 }
 
 /* タッチ操作時のみ pointer-events を無効化して背後の要素を判定可能にする */
@@ -1106,7 +1144,7 @@ select option {
 }
 
 .playlist-item.drag-over {
-  background: rgba(99, 102, 241, 0.4);
+  background: rgba(var(--primary-rgb), 0.4);
   border: 1px dashed var(--primary);
 }
 
@@ -1182,7 +1220,7 @@ select option {
 
 .move-btn:hover {
   color: var(--primary);
-  background: rgba(255, 255, 255, 0.1);
+  background: rgba(var(--text-rgb), 0.1);
 }
 
 .remove-btn:hover {
@@ -1210,8 +1248,8 @@ select option {
   top: 50%;
   left: 50%;
   transform: translate(-50%, -50%);
-  background: rgba(0, 0, 0, 0.7);
-  color: #fff;
+  background: rgba(var(--panel-rgb), 0.8);
+  color: var(--text-main);
   padding: 1rem 2rem;
   border-radius: var(--radius-full);
   font-size: 1.2rem;
@@ -1230,7 +1268,7 @@ select option {
 .sleep-btn {
   padding: 0.3125rem 0.75rem;
   border: 1px solid var(--glass-border);
-  background: rgba(255, 255, 255, 0.08);
+  background: rgba(var(--text-rgb), 0.08);
   color: var(--text-main);
   border-radius: var(--radius-sm);
   cursor: pointer;
@@ -1238,12 +1276,12 @@ select option {
   transition: var(--transition);
 }
 .sleep-btn:hover {
-  background: rgba(255, 255, 255, 0.15);
+  background: rgba(var(--text-rgb), 0.15);
 }
 .sleep-btn.active {
   background: var(--primary);
   border-color: var(--primary);
-  color: #fff;
+  color: var(--on-primary);
 }
 
 /* Settings Modal */
@@ -1283,7 +1321,7 @@ select option {
   flex-direction: column;
   overflow: hidden;
   box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5);
-  background: #1a1a20; /* Solid background to prevent transparency lag */
+  background: var(--bg-color); /* Solid background to prevent transparency lag */
 }
 
 /* Device music picker */
@@ -1305,7 +1343,7 @@ select option {
 
 .device-music-search-input {
   width: 100%;
-  background: rgba(255, 255, 255, 0.06);
+  background: rgba(var(--text-rgb), 0.06);
   border: 1px solid var(--glass-border);
   border-radius: var(--radius-sm);
   padding: 0.375rem 0.625rem;
@@ -1316,7 +1354,7 @@ select option {
 
 .device-music-search-input:focus {
   border-color: var(--primary);
-  background: rgba(255, 255, 255, 0.1);
+  background: rgba(var(--text-rgb), 0.1);
 }
 
 .device-music-folder-row,
@@ -1355,14 +1393,14 @@ select option {
   padding: 0.3125rem 0.5rem;
   border: 1px solid var(--glass-border);
   border-radius: var(--radius-sm);
-  background: rgba(255, 255, 255, 0.08);
+  background: rgba(var(--text-rgb), 0.08);
   color: var(--text-main);
   cursor: pointer;
   font-size: 0.76rem;
 }
 
 .device-music-selection-actions .mini-btn:hover {
-  background: rgba(255, 255, 255, 0.16);
+  background: rgba(var(--text-rgb), 0.16);
 }
 
 .device-music-list {
@@ -1378,12 +1416,12 @@ select option {
   gap: 0.5rem;
   padding: 0.375rem 0.5rem;
   border-radius: var(--radius-sm);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+  border-bottom: 1px solid rgba(var(--text-rgb), 0.04);
   cursor: pointer;
 }
 
 .device-music-item:hover {
-  background: rgba(255, 255, 255, 0.06);
+  background: rgba(var(--text-rgb), 0.06);
 }
 
 .device-music-item input[type="checkbox"] {
@@ -1429,7 +1467,7 @@ select option {
   align-self: flex-start;
   font-size: 0.65rem;
   color: var(--accent);
-  border: 1px solid rgba(6, 182, 212, 0.45);
+  border: 1px solid rgba(var(--accent-rgb), 0.45);
   border-radius: var(--radius-full);
   padding: 0.0625rem 0.4375rem;
   margin-left: 0.25rem;
@@ -1449,14 +1487,14 @@ select option {
   padding: 0.5rem;
   border: 1px solid var(--glass-border);
   border-radius: var(--radius-sm);
-  background: rgba(255, 255, 255, 0.08);
+  background: rgba(var(--text-rgb), 0.08);
   color: var(--text-main);
   font-size: 0.78rem;
   cursor: pointer;
 }
 
 .device-music-show-more:hover {
-  background: rgba(255, 255, 255, 0.16);
+  background: rgba(var(--text-rgb), 0.16);
 }
 
 .device-music-footer {
@@ -1472,7 +1510,7 @@ select option {
 .action-btn.primary {
   background: var(--primary);
   border-color: var(--primary);
-  color: #fff;
+  color: var(--on-primary);
   padding: 0.375rem 1rem;
   font-size: 0.78rem;
   font-weight: 600;
@@ -1616,11 +1654,11 @@ select option {
 .tab-btn.active {
   color: var(--primary);
   border-bottom-color: var(--primary);
-  background: rgba(99, 102, 241, 0.06);
+  background: rgba(var(--primary-rgb), 0.06);
 }
 
 .tab-btn:hover {
-  background: rgba(255, 255, 255, 0.02);
+  background: rgba(var(--text-rgb), 0.02);
 }
 
 .tab-content {
@@ -1727,7 +1765,7 @@ select option {
 
 #saveSettingsBtn {
   background: var(--primary);
-  color: #fff;
+  color: var(--on-primary);
   border: none;
   padding: 0.5rem 1.5rem;
   border-radius: var(--radius-sm);
@@ -2196,7 +2234,7 @@ select option {
 }
 .sort-option:hover,
 .sort-option:active {
-  background: rgba(255, 255, 255, 0.1);
+  background: rgba(var(--text-rgb), 0.1);
 }
 
 /* Hint text for settings */

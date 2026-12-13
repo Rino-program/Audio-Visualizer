@@ -484,6 +484,9 @@
           >
             表示
           </button>
+          <button class="tab-btn" data-tab="color" data-i18n="tab.color">
+            色
+          </button>
           <button class="tab-btn" data-tab="audio" data-i18n="tab.audio">
             音声/入力
           </button>
@@ -527,7 +530,7 @@
                 padding: 6px;
                 background: rgba(0, 0, 0, 0.3);
                 border: 1px solid var(--glass-border);
-                color: #fff;
+                color: var(--text-main);
                 border-radius: 4px;
                 margin-top: 5px;
                 outline: none;
@@ -567,36 +570,6 @@
               data-i18n="btn.resetUiScale"
             >
               100% に戻す
-            </button>
-          </div>
-
-          <div class="setting-item">
-            <label for="uiTransparencySlider" data-i18n="label.uiTransparency"
-              >UI枠の透過度</label
-            >
-            <div class="range-wrapper">
-              <input
-                type="range"
-                id="uiTransparencySlider"
-                min="0"
-                max="90"
-                step="5"
-                value="40"
-                data-i18n-aria="aria.uiTransparency"
-                aria-label="UI枠の透過度"
-              />
-              <span id="uiTransparencyValue">40%</span>
-            </div>
-            <p class="hint" data-i18n="hint.uiTransparency">
-              大きいほど上部・下部UIの背景が透けます。
-            </p>
-            <button
-              type="button"
-              class="mini-btn"
-              id="resetUiTransparencyBtn"
-              data-i18n="btn.resetUiTransparency"
-            >
-              40% に戻す
             </button>
           </div>
 
@@ -904,16 +877,6 @@
           </div>
           <div class="setting-item">
             <label>
-              <input type="checkbox" id="rainbowCheckbox" />
-              <span data-i18n="label.rainbowMode">虹色モード (Rainbow)</span>
-            </label>
-          </div>
-          <div class="setting-item">
-            <label data-i18n="label.fixedColor">固定色</label>
-            <input type="color" id="fixedColorPicker" />
-          </div>
-          <div class="setting-item">
-            <label>
               <input type="checkbox" id="blurEnabledCheckbox" checked />
               <span data-i18n="label.blurToggle">背景ぼかし（Blur）を有効</span>
             </label>
@@ -921,7 +884,9 @@
           <div class="setting-item">
             <label
               ><span data-i18n="label.bgBlur">背景ぼかし (Blur)</span>
-              <small style="color: #888" data-i18n="label.bgBlurHint"
+              <small
+                style="color: var(--text-muted)"
+                data-i18n="label.bgBlurHint"
                 >(※背景表示時のみ適用)</small
               ></label
             >
@@ -949,6 +914,100 @@
             >
               再設定
             </button>
+          </div>
+        </div>
+
+        <div class="tab-content" id="tab-color">
+          <div class="setting-item">
+            <label data-i18n="label.themePresets">テーマプリセット</label>
+            <div
+              id="themePresetList"
+              style="
+                display: grid;
+                grid-template-columns: repeat(auto-fill, minmax(80px, 1fr));
+                gap: 8px;
+                margin-top: 10px;
+              "
+            ></div>
+          </div>
+          <div class="setting-item">
+            <label data-i18n="label.backgroundColor">背景色</label>
+            <input type="color" id="backgroundColorPicker" />
+          </div>
+          <div class="setting-item">
+            <label data-i18n="label.uiTextColor">UI文字色</label>
+            <input type="color" id="uiTextColorPicker" />
+          </div>
+          <div class="setting-item">
+            <label data-i18n="label.uiPanelColor">UIパネル色</label>
+            <input type="color" id="uiPanelColorPicker" />
+          </div>
+          <div class="setting-item">
+            <label data-i18n="label.uiAccentColor">強調色</label>
+            <input type="color" id="uiAccentColorPicker" />
+          </div>
+          <div class="setting-item">
+            <label data-i18n="label.uiAccent2Color">補助色</label>
+            <input type="color" id="uiAccent2ColorPicker" />
+          </div>
+          <div class="setting-item">
+            <label>
+              <input type="checkbox" id="monoFilterVideoCheckbox" />
+              <span data-i18n="label.monoFilterVideo"
+                >モノクロ時に動画もモノクロ化</span
+              >
+            </label>
+          </div>
+          <div class="setting-item">
+            <label for="uiTransparencySlider" data-i18n="label.uiTransparency"
+              >UI枠の透過度</label
+            >
+            <div class="range-wrapper">
+              <input
+                type="range"
+                id="uiTransparencySlider"
+                min="0"
+                max="90"
+                step="5"
+                value="40"
+                data-i18n-aria="aria.uiTransparency"
+                aria-label="UI枠の透過度"
+              />
+              <span id="uiTransparencyValue">40%</span>
+            </div>
+            <p class="hint" data-i18n="hint.uiTransparency">
+              大きいほど上部・下部UIの背景が透けます。
+            </p>
+            <button
+              type="button"
+              class="mini-btn"
+              id="resetUiTransparencyBtn"
+              data-i18n="btn.resetUiTransparency"
+            >
+              40% に戻す
+            </button>
+          </div>
+          <div class="setting-item">
+            <label>
+              <input type="checkbox" id="rainbowCheckbox" />
+              <span data-i18n="label.rainbowMode">虹色モード (Rainbow)</span>
+            </label>
+          </div>
+          <div class="setting-item">
+            <label data-i18n="label.fixedColor">固定色</label>
+            <input type="color" id="fixedColorPicker" />
+          </div>
+          <div class="setting-item">
+            <label data-i18n="label.colorPresets">カラープリセット</label>
+            <div
+              id="colorPresetList"
+              style="
+                display: grid;
+                grid-template-columns: repeat(auto-fill, minmax(80px, 1fr));
+                gap: 8px;
+                margin-top: 10px;
+              "
+            ></div>
           </div>
         </div>
 
@@ -1210,9 +1269,9 @@
                   flex: 1;
                   min-width: 60px;
                   padding: 4px 6px;
-                  background: rgba(255, 255, 255, 0.1);
+                  background: rgba(var(--text-rgb), 0.1);
                   border: none;
-                  color: #fff;
+                  color: var(--text-main);
                   border-radius: 4px;
                   cursor: pointer;
                   font-size: 0.7rem;
@@ -1227,9 +1286,9 @@
                   flex: 1;
                   min-width: 60px;
                   padding: 4px 6px;
-                  background: rgba(255, 255, 255, 0.1);
+                  background: rgba(var(--text-rgb), 0.1);
                   border: none;
-                  color: #fff;
+                  color: var(--text-main);
                   border-radius: 4px;
                   cursor: pointer;
                   font-size: 0.7rem;
@@ -1244,9 +1303,9 @@
                   flex: 1;
                   min-width: 60px;
                   padding: 4px 6px;
-                  background: rgba(255, 255, 255, 0.1);
+                  background: rgba(var(--text-rgb), 0.1);
                   border: none;
-                  color: #fff;
+                  color: var(--text-main);
                   border-radius: 4px;
                   cursor: pointer;
                   font-size: 0.7rem;
@@ -1261,9 +1320,9 @@
                   flex: 1;
                   min-width: 60px;
                   padding: 4px 6px;
-                  background: rgba(255, 255, 255, 0.1);
+                  background: rgba(var(--text-rgb), 0.1);
                   border: none;
-                  color: #fff;
+                  color: var(--text-main);
                   border-radius: 4px;
                   cursor: pointer;
                   font-size: 0.7rem;
@@ -1278,9 +1337,9 @@
                   flex: 1;
                   min-width: 60px;
                   padding: 4px 6px;
-                  background: rgba(255, 255, 255, 0.1);
+                  background: rgba(var(--text-rgb), 0.1);
                   border: none;
-                  color: #fff;
+                  color: var(--text-main);
                   border-radius: 4px;
                   cursor: pointer;
                   font-size: 0.7rem;
@@ -1295,9 +1354,9 @@
                   flex: 1;
                   min-width: 60px;
                   padding: 4px 6px;
-                  background: rgba(255, 255, 255, 0.1);
+                  background: rgba(var(--text-rgb), 0.1);
                   border: none;
-                  color: #fff;
+                  color: var(--text-main);
                   border-radius: 4px;
                   cursor: pointer;
                   font-size: 0.7rem;
@@ -1312,9 +1371,9 @@
                   flex: 1;
                   min-width: 60px;
                   padding: 4px 6px;
-                  background: rgba(255, 255, 255, 0.1);
+                  background: rgba(var(--text-rgb), 0.1);
                   border: none;
-                  color: #fff;
+                  color: var(--text-main);
                   border-radius: 4px;
                   cursor: pointer;
                   font-size: 0.7rem;
@@ -1329,9 +1388,9 @@
                   flex: 1;
                   min-width: 60px;
                   padding: 4px 6px;
-                  background: rgba(255, 255, 255, 0.1);
+                  background: rgba(var(--text-rgb), 0.1);
                   border: none;
-                  color: #fff;
+                  color: var(--text-main);
                   border-radius: 4px;
                   cursor: pointer;
                   font-size: 0.7rem;
@@ -1347,9 +1406,9 @@
                 margin-top: 6px;
                 width: 100%;
                 padding: 6px;
-                background: rgba(255, 255, 255, 0.1);
+                background: rgba(var(--text-rgb), 0.1);
                 border: none;
-                color: #fff;
+                color: var(--text-main);
                 border-radius: 4px;
                 cursor: pointer;
               "
@@ -1476,7 +1535,7 @@
                 padding: 6px;
                 background: rgba(0, 0, 0, 0.3);
                 border: 1px solid var(--glass-border);
-                color: #fff;
+                color: var(--text-main);
                 border-radius: 4px;
               "
             >
@@ -1544,19 +1603,6 @@
         </div>
 
         <div class="tab-content" id="tab-presets">
-          <div class="setting-item">
-            <label data-i18n="label.colorPresets">カラープリセット</label>
-            <div
-              id="colorPresetList"
-              style="
-                display: grid;
-                grid-template-columns: repeat(auto-fill, minmax(80px, 1fr));
-                gap: 8px;
-                margin-top: 10px;
-              "
-            ></div>
-          </div>
-          <hr style="border-color: var(--glass-border); margin: 20px 0" />
           <div class="setting-item">
             <label data-i18n="label.settingPresets"
               >設定プリセット (保存/読込)</label
