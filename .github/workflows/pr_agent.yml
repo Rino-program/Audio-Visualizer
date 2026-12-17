@@ -15,7 +15,7 @@ jobs:
     name: Run PR Agent on Comment
     steps:
       - name: PR Agent Action
-        uses: qodo-ai/pr-agent@ad02d5b0c41b9b0652a50dc8e4d0c5ed00b18e57
+        uses: qodo-ai/pr-agent@4cde855327df6ae430543c3a4f69e126844d9325
         env:
           config.model: "gemini-3.5-flash"
           GOOGLE_AI_STUDIO__GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
