@@ -10,6 +10,8 @@ Features:
  - 9 visualizer modes
  - Real-time microphone input visualization
  - 8-band equalizer and playback settings persistence
+ - Theme color settings with Dark / Light / Monochrome / Sepia presets
+ - Language settings (System default / Japanese / English / Simplified Chinese / Korean)
  - Video display options: audio only / window / background
  - Adjustable text and UI size, including frames and buttons, from 70% to 130%
  - Adjustable transparency of the top and bottom UI frames

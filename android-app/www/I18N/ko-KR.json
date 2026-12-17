@@ -59,6 +59,7 @@
 
   "section.system": "시스템 / System",
   "label.language": "언어 / Language",
+  "opt.languageSystem": "시스템 기본값",
 
   "section.displayTuning": "화면 상세 설정",
   "label.smoothing": "스무딩 (부드러움)",

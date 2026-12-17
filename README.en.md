@@ -3,7 +3,7 @@
 [日本語](README.md) | [English](README.en.md) | [简体中文](README.zh-CN.md) | [한국어](README.ko-KR.md)
 
 An audio visualizer for local media playback on Android. Tailored for F-Droid distribution with no external service dependencies.
-Supported version: v1.2.2 (version code 21)
+Supported version: v1.3.0 (version code 22)
 
 ## Features
 
@@ -13,6 +13,8 @@ Supported version: v1.2.2 (version code 21)
 - Restore the last track and playback position, and keep the screen on
 - 9 visualizer modes and real-time microphone input visualization
 - 8-band equalizer and playback settings persistence
+- Theme color settings with Dark / Light / Monochrome / Sepia presets
+- Language settings (System default / Japanese / English / Simplified Chinese / Korean)
 - Adjustable text/UI size (70%–130%) and UI frame transparency
 - Settings backup and restore (JSON / .txt)
 

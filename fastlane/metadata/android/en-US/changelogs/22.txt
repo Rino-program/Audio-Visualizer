@@ -1,0 +1,9 @@
+v1.3.0 main updates:
+
+- Added a Colors tab with Dark / Light / Monochrome / Sepia themes and pickers
+- Fixed video window drift/off-screen; drag the window and auto-fit its width
+- Volume slider no longer affects bar heights; volume bar on mobile too
+- Embedded MP3 cover art/tags and monochrome Monitor mode
+- Added System default language; saving no longer forces Japanese (fallback: English)
+
+Full changelog: https://github.com/Rino-program/Audio-Visualizer/blob/main/changelog_MD/en-US/22.md

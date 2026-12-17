@@ -52,6 +52,7 @@
   "btn.saveClose": "Save & Close",
   "section.system": "System",
   "label.language": "Language",
+  "opt.languageSystem": "System default",
   "section.displayTuning": "Display Tuning",
   "label.smoothing": "Smoothing",
   "label.sensitivity": "Sensitivity",

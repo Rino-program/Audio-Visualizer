@@ -190,9 +190,6 @@ select {
   object-fit: contain;
   pointer-events: none;
   image-rendering: auto;
-  /* 画質低下防止 */
-  image-rendering: -webkit-optimize-contrast;
-  image-rendering: crisp-edges;
 }
 
 .video-container.background-mode #bgVideo {
@@ -279,6 +276,12 @@ body.drag-over::after {
   .video-container .video-controls {
     opacity: 1;
   }
+}
+
+/* ドラッグ中は上部バーを出さない（transitionを切って即座に隠す） */
+.video-container.dragging .video-controls {
+  opacity: 0 !important;
+  transition: none;
 }
 
 .video-handle {
@@ -1265,7 +1268,8 @@ select option {
   padding: 1rem 2rem;
   border-radius: var(--radius-full);
   font-size: 1.2rem;
-  pointer-events: none;
+  /* 親の #uiLayer > * の pointer-events: auto に上書きされないよう優先させる */
+  pointer-events: none !important;
   transition: opacity 0.4s;
   z-index: 100;
 }

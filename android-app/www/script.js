@@ -123,8 +123,8 @@ const state = {
     lastSelectedPath: "",
     // Volume persistence
     volume: 1.0,
-    // 言語設定
-    language: "ja-JP",
+    // 言語設定（"system" は端末のデフォルト言語）
+    language: "system",
     // 文字・UI全体の大きさ（%）
     uiScalePercent: 100,
     // 上部・下部UIの背景の透過度（%）
@@ -139,12 +139,136 @@ const state = {
 // ==========================================================================
 // 1. 読み込みたい言語（ファイル名）のリストを定義
 const languages = ["ja-JP", "en-US", "zh-CN", "ko-KR"];
+const SYSTEM_LANGUAGE = "system";
+const LANGUAGE_PREF_STORAGE_KEY = "app_lang";
+const LANGUAGE_PREF_VERSION_KEY = "app_lang_preference_v2";
+const LANGUAGE_NATIVE_NAMES = {
+  "ja-JP": "日本語",
+  "en-US": "English",
+  "zh-CN": "中文 (简体)",
+  "ko-KR": "한국어",
+};
 
 let currentLang;
+let languagePreference = SYSTEM_LANGUAGE;
+
+function normalizeLanguageTag(tag) {
+  const lower = String(tag || "")
+    .trim()
+    .toLowerCase();
+  if (!lower) return null;
+  if (lower.startsWith("zh")) return "zh-CN";
+  if (lower.startsWith("en")) return "en-US";
+  if (lower.startsWith("ko")) return "ko-KR";
+  if (lower.startsWith("ja")) return "ja-JP";
+  return null;
+}
+
+function normalizeLanguagePreference(value) {
+  if (value === SYSTEM_LANGUAGE) return SYSTEM_LANGUAGE;
+  if (value === "ja") return "ja-JP";
+  if (value === "en") return "en-US";
+  if (value === "zh") return "zh-CN";
+  if (value === "ko") return "ko-KR";
+  return languages.includes(value) ? value : null;
+}
+
+function resolveSystemLanguage() {
+  const deviceLanguages =
+    typeof navigator !== "undefined" &&
+    Array.isArray(navigator.languages) &&
+    navigator.languages.length
+      ? navigator.languages
+      : [typeof navigator !== "undefined" ? navigator.language : ""];
+  for (const tag of deviceLanguages) {
+    const supported = normalizeLanguageTag(tag);
+    if (supported) return supported;
+  }
+  return "en-US";
+}
+
+function resolveEffectiveLanguage(preference) {
+  const normalized = normalizeLanguagePreference(preference);
+  if (normalized && normalized !== SYSTEM_LANGUAGE) return normalized;
+  return resolveSystemLanguage();
+}
+
+// 旧バージョンからの言語設定移行。
+// 旧版は未選択でも設定JSONに ja-JP を保存し、app_lang には端末解決結果を自動保存していた。
+function loadLanguagePreference() {
+  let migrated = null;
+  try {
+    migrated = localStorage.getItem(LANGUAGE_PREF_VERSION_KEY);
+  } catch {
+    migrated = null;
+  }
+
+  if (migrated) {
+    let stored = null;
+    try {
+      stored = normalizeLanguagePreference(
+        localStorage.getItem(LANGUAGE_PREF_STORAGE_KEY),
+      );
+    } catch {
+      stored = null;
+    }
+    return stored || SYSTEM_LANGUAGE;
+  }
+
+  let storedAppLang = null;
+  try {
+    storedAppLang = normalizeLanguagePreference(
+      localStorage.getItem(LANGUAGE_PREF_STORAGE_KEY),
+    );
+  } catch {
+    storedAppLang = null;
+  }
+
+  let storedSettingsLang = null;
+  try {
+    const savedSettings = localStorage.getItem("audioVisualizerSettingsV7");
+    if (savedSettings) {
+      const parsed = JSON.parse(savedSettings);
+      if (parsed && typeof parsed === "object") {
+        storedSettingsLang = normalizeLanguagePreference(parsed.language);
+        if (storedSettingsLang === SYSTEM_LANGUAGE) storedSettingsLang = null;
+      }
+    }
+  } catch {
+    storedSettingsLang = null;
+  }
+
+  let preference;
+  if (storedAppLang === SYSTEM_LANGUAGE) {
+    preference = SYSTEM_LANGUAGE;
+  } else if (storedAppLang === "ja-JP") {
+    // 旧デフォルト値。強制日本語化の被害も含めて端末標準へ戻す。
+    preference = SYSTEM_LANGUAGE;
+  } else if (storedAppLang) {
+    // 既存の明示選択は、保存設定JSONの言語と一致する場合のみ維持する。
+    preference =
+      storedSettingsLang === storedAppLang ? storedAppLang : SYSTEM_LANGUAGE;
+  } else if (storedSettingsLang && storedSettingsLang !== "ja-JP") {
+    preference = storedSettingsLang;
+  } else {
+    preference = SYSTEM_LANGUAGE;
+  }
+
+  try {
+    localStorage.setItem(LANGUAGE_PREF_STORAGE_KEY, preference);
+    localStorage.setItem(LANGUAGE_PREF_VERSION_KEY, "1");
+  } catch (error) {
+    console.warn("Failed to persist language preference:", error);
+  }
+  return preference;
+}
 
 // アプリ起動時に最初に実行する関数
 async function initI18n() {
   const i18nData = {};
+
+  languagePreference = loadLanguagePreference();
+  currentLang = resolveEffectiveLanguage(languagePreference);
 
   // 全言語のJSONを並行してフェッチ（一括読み込み）
   try {
@@ -156,45 +280,15 @@ async function initI18n() {
       }
       const data = await response.json();
 
-      // キー名を「ja-JP」から「ja」にする場合はここで調整可能ですが、
       // 今回はファイル名そのまま（"ja-JP" など）をキーにします。
-      // もし既存コードが window.I18N.ja で参照している場合は、ハイフン前で区切る処理を入れても良いです（後述）。
       i18nData[lang] = data;
     });
-
-    let savedLang = localStorage.getItem("app_lang");
-    // もし古い2文字が保存されていたら、新しい形式に変換する
-    if (savedLang === "ja") savedLang = "ja-JP";
-    if (savedLang === "en") savedLang = "en-US";
-    if (savedLang === "zh") savedLang = "zh-CN";
-    if (savedLang === "ko") savedLang = "ko-KR";
-
-    currentLang =
-      savedLang ||
-      (navigator.language.startsWith("zh")
-        ? "zh-CN"
-        : navigator.language.startsWith("en")
-          ? "en-US"
-          : navigator.language.startsWith("ko")
-            ? "ko-KR"
-            : "ja-JP");
-    localStorage.setItem("app_lang", currentLang);
 
     // すべてのファイルの読み込み完了を待つ
     await Promise.all(promises);
 
     // 2. 既存のコードと互換性を持たせるために window.I18N にバインド
     window.I18N = i18nData;
-
-    currentLang =
-      localStorage.getItem("app_lang") ||
-      (navigator.language.startsWith("zh")
-        ? "zh-CN"
-        : navigator.language.startsWith("en")
-          ? "en-US"
-          : navigator.language.startsWith("ko")
-            ? "ko-KR"
-            : "ja-JP");
 
     console.log("すべての翻訳ファイルを読み込みました:", window.I18N);
 
@@ -212,16 +306,6 @@ async function initI18n() {
 function startApplication() {
   console.log("アプリのメイン処理を開始します");
 
-  currentLang =
-    localStorage.getItem("app_lang") ||
-    (navigator.language.startsWith("zh")
-      ? "zh-CN"
-      : navigator.language.startsWith("en")
-        ? "en-US"
-        : navigator.language.startsWith("ko")
-          ? "ko-KR"
-          : "ja-JP");
-
   // ==================== スマホ初期化・隙間対策 ====================
   // 起動直後Canvasサイズを強制修正
   function forceCanvasFix() {
@@ -238,25 +322,46 @@ function startApplication() {
 // 初期化は DOMContentLoaded で1回だけ実行する（二重ロード防止）
 
 // ============== I18N FUNCTIONS ==============
+function translateInLanguage(language, key) {
+  if (!window.I18N) return key;
+  if (
+    window.I18N[language] &&
+    window.I18N[language][key] !== undefined
+  ) {
+    return window.I18N[language][key];
+  }
+  if (
+    window.I18N["ja-JP"] &&
+    window.I18N["ja-JP"][key] !== undefined
+  ) {
+    return window.I18N["ja-JP"][key];
+  }
+  return key;
+}
+
 // 指定されたキーの翻訳テキストを返す関数
 function t(key, vars = {}) {
   if (!window.I18N) return key;
-  let text;
-  if (I18N[currentLang] && I18N[currentLang][key] !== undefined) {
-    text = I18N[currentLang][key];
-  } else if (I18N["ja-JP"] && I18N["ja-JP"][key] !== undefined) {
-    text = I18N["ja-JP"][key];
-  } else {
-    text = key;
-  }
+  let text = translateInLanguage(currentLang, key);
   for (const [name, value] of Object.entries(vars)) {
     text = text.replaceAll(`{${name}}`, String(value));
   }
   return text;
 }
 
+function getSystemLanguageOptionLabel() {
+  const systemLang = resolveSystemLanguage();
+  const label = translateInLanguage(systemLang, "opt.languageSystem");
+  return `${label} (${LANGUAGE_NATIVE_NAMES[systemLang]})`;
+}
+
 function updateLanguageUI() {
   console.log(`🌐 言語適用開始: ${currentLang}`);
+
+  const systemOption = document.getElementById("langSystemOption");
+  if (systemOption) {
+    systemOption.textContent = getSystemLanguageOptionLabel();
+  }
 
   // 1. textContent
   document.querySelectorAll("[data-i18n]").forEach((el) => {
@@ -1592,7 +1697,8 @@ async function init() {
   // === 言語切り替え（強化版）===
   const langSelect = document.getElementById("langSelect");
   if (langSelect) {
-    langSelect.value = currentLang;
+    langSelect.value =
+      normalizeLanguagePreference(languagePreference) || SYSTEM_LANGUAGE;
 
     // 変更イベント（「保存して閉じる」まで反映しない）
     langSelect.addEventListener("change", (e) => {
@@ -2732,6 +2838,9 @@ function loadSettings() {
       console.warn("Settings load failed");
     }
   }
+  // 言語設定は app_lang（移行済みの正規化値）を正とする
+  state.settings.language =
+    normalizeLanguagePreference(languagePreference) || SYSTEM_LANGUAGE;
 }
 
 function saveSettingsToStorage() {
@@ -3982,7 +4091,7 @@ function setupSettingsInputs() {
 }
 
 const SETTINGS_TRANSFER_FORMAT = "audio-visualizer-settings";
-const APP_VERSION = "1.2.3";
+const APP_VERSION = "1.3.0";
 
 function buildSettingsTransferText(source) {
   const settings = source || editableSettings();
@@ -4080,8 +4189,13 @@ function sanitizeImportedSettings(raw) {
     }
   }
 
-  if (result.language && !languages.includes(result.language)) {
-    delete result.language;
+  if (result.language) {
+    const normalizedLanguage = normalizeLanguagePreference(result.language);
+    if (normalizedLanguage) {
+      result.language = normalizedLanguage;
+    } else {
+      delete result.language;
+    }
   }
   return Object.keys(result).length ? result : null;
 }
@@ -4111,15 +4225,23 @@ function importSettingsFromText(text) {
     Object.assign(settingsDraft, imported);
     applySettingsToUI(settingsDraft);
     const langSelect = $("langSelect");
-    if (langSelect) langSelect.value = settingsDraft.language || currentLang;
+    if (langSelect) {
+      langSelect.value =
+        normalizeLanguagePreference(settingsDraft.language) ||
+        languagePreference ||
+        SYSTEM_LANGUAGE;
+    }
     setSettingsTransferStatus(t("overlay.settingsImported"));
     return true;
   }
 
   Object.assign(state.settings, imported);
-  if (imported.language && languages.includes(imported.language)) {
-    currentLang = imported.language;
-    localStorage.setItem("app_lang", currentLang);
+  if (imported.language) {
+    languagePreference =
+      normalizeLanguagePreference(imported.language) || SYSTEM_LANGUAGE;
+    state.settings.language = languagePreference;
+    currentLang = resolveEffectiveLanguage(languagePreference);
+    localStorage.setItem(LANGUAGE_PREF_STORAGE_KEY, languagePreference);
   }
   applyUiScale();
   applyRuntimeSettings();
@@ -4269,6 +4391,14 @@ function loadPreset(slot) {
 function applySettingsToUI(source) {
   const s = source || state.settings;
   const isLive = !source || source === state.settings;
+
+  const langSelect = $("langSelect");
+  if (langSelect) {
+    langSelect.value =
+      normalizeLanguagePreference(s.language) ||
+      languagePreference ||
+      SYSTEM_LANGUAGE;
+  }
 
   if (!QUALITY_PRESETS[s.fftSize]) s.fftSize = 8192; // デフォルトに戻す
   s.barCount = Math.max(16, Math.min(1024, s.barCount || 64));
@@ -4542,7 +4672,10 @@ function openSettings() {
 
   const langSelect = document.getElementById("langSelect");
   if (langSelect) {
-    langSelect.value = settingsDraft.language || currentLang;
+    langSelect.value =
+      normalizeLanguagePreference(settingsDraft.language) ||
+      languagePreference ||
+      SYSTEM_LANGUAGE;
   }
 
   els.settingsModal.classList.add("open");
@@ -4601,15 +4734,23 @@ window.handleAndroidBack = handleAndroidBack;
 function saveSettings() {
   const draft = settingsDraft || JSON.parse(JSON.stringify(state.settings));
   const langSelect = document.getElementById("langSelect");
-  if (langSelect) draft.language = langSelect.value;
+  if (langSelect) {
+    draft.language =
+      normalizeLanguagePreference(langSelect.value) || SYSTEM_LANGUAGE;
+  }
+  draft.language =
+    normalizeLanguagePreference(draft.language) || SYSTEM_LANGUAGE;
 
   const prevMicDeviceId = state.settings.micDeviceId;
   settingsDraft = null;
   settingsDraftBaseline = null;
   Object.assign(state.settings, draft);
 
-  currentLang = state.settings.language || currentLang;
-  localStorage.setItem("app_lang", currentLang);
+  languagePreference =
+    normalizeLanguagePreference(state.settings.language) || SYSTEM_LANGUAGE;
+  state.settings.language = languagePreference;
+  currentLang = resolveEffectiveLanguage(languagePreference);
+  localStorage.setItem(LANGUAGE_PREF_STORAGE_KEY, languagePreference);
 
   applyRuntimeSettings();
   applySettingsToUI();
@@ -7915,7 +8056,7 @@ function drawMonitor(fd, maxH, drawH, drawStartY) {
   const headerLines = compact ? 1 : 2;
   const audioLines = compact ? 4 : 5;
   const textColW = compact ? 170 : 210;
-  const bandLabelW = compact ? 68 : 84;
+  const bandLabelW = compact ? 80 : 100;
 
   let showBands = drawH >= (isPortraitPhone ? 200 : compact ? 260 : 380);
   const bandHeightTotal = showBands
@@ -7937,9 +8078,10 @@ function drawMonitor(fd, maxH, drawH, drawStartY) {
   let finalBoxH = boxH;
 
   ctx.fillStyle = panelColorRgba(0.78);
-  ctx.strokeStyle = state.settings.rainbow
-    ? `hsl(${hue}, 80%, 60%)`
-    : state.settings.fixedColor;
+  ctx.strokeStyle =
+    state.settings.rainbow && state.settings.monoFilter !== true
+      ? `hsl(${hue}, 80%, 60%)`
+      : state.settings.fixedColor;
   ctx.lineWidth = 2;
   ctx.fillRect(boxX, boxY, boxW, finalBoxH);
   ctx.strokeRect(boxX, boxY, boxW, finalBoxH);
@@ -7956,12 +8098,25 @@ function drawMonitor(fd, maxH, drawH, drawStartY) {
   y += lineH;
 
   ctx.fillStyle = textColorRgba(1);
-  const peakColor =
-    maxRaw < 100
+  const isMono = state.settings.monoFilter === true;
+  const peakColor = isMono
+    ? textColorRgba(1)
+    : maxRaw < 100
       ? mutedColorCss()
       : maxRaw < 180
         ? textColorRgba(1)
         : "#ff6b6b";
+  // バンドバーのレベル色（モノクロ時は文字色の濃淡でレベルを表す）
+  const monitorBandColor = (ratio) =>
+    isMono
+      ? textColorRgba(ratio < 0.3 ? 0.35 : ratio < 0.6 ? 0.55 : ratio < 0.8 ? 0.8 : 1)
+      : ratio < 0.3
+        ? "#4fc3f7"
+        : ratio < 0.6
+          ? "#00d084"
+          : ratio < 0.8
+            ? "#ffd700"
+            : "#ff6b6b";
   ctx.fillStyle = peakColor;
   ctx.fillText(`PEAK: ${maxRaw}/255  dB: ${dbDisplay}dB`, boxX + padding, y);
   y += lineH;
@@ -8014,15 +8169,7 @@ function drawMonitor(fd, maxH, drawH, drawStartY) {
         ctx.fillRect(barX, yB, barW, bandHeight);
         const w = (bandVal / 255) * barW;
         const bandRatio = bandVal / 255;
-        const bandColor =
-          bandRatio < 0.3
-            ? "#4fc3f7"
-            : bandRatio < 0.6
-              ? "#00d084"
-              : bandRatio < 0.8
-                ? "#ffd700"
-                : "#ff6b6b";
-        ctx.fillStyle = bandColor;
+        ctx.fillStyle = monitorBandColor(bandRatio);
         ctx.fillRect(barX, yB, w, bandHeight);
         yB += bandHeight + bandGap;
       }
@@ -8059,15 +8206,7 @@ function drawMonitor(fd, maxH, drawH, drawStartY) {
         ctx.fillRect(barX, y, barW, bandHeight);
         const w = (bandVal / 255) * barW;
         const bandRatio = bandVal / 255;
-        const bandColor =
-          bandRatio < 0.3
-            ? "#4fc3f7"
-            : bandRatio < 0.6
-              ? "#00d084"
-              : bandRatio < 0.8
-                ? "#ffd700"
-                : "#ff6b6b";
-        ctx.fillStyle = bandColor;
+        ctx.fillStyle = monitorBandColor(bandRatio);
         ctx.fillRect(barX, y, w, bandHeight);
         y += bandHeight + bandGap;
       }

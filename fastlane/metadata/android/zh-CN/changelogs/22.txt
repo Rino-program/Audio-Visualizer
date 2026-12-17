@@ -1,0 +1,9 @@
+v1.3.0 主要更新：
+
+- 设置新增“颜色”标签页，提供 Dark / Light / Monochrome / Sepia 主题及自定义取色
+- 修复视频窗口偏移与移出屏幕；支持拖动整个窗口并自动适配宽度
+- 音量滑块不再影响柱状条高度，移动端也显示音量条
+- 支持读取 MP3 内嵌封面与标签，监视器模式支持单色显示
+- 语言设置新增“系统默认”选项，保存设置不再强制变为日语（无匹配语言时使用英语）
+
+完整更新日志: https://github.com/Rino-program/Audio-Visualizer/blob/main/changelog_MD/zh-CN/22.md

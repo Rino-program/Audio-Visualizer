@@ -52,6 +52,7 @@
   "btn.saveClose": "保存并关闭",
   "section.system": "系统设置",
   "label.language": "语言 / Language",
+  "opt.languageSystem": "系统默认",
   "section.displayTuning": "画面微调",
   "label.smoothing": "平滑度 (Smoothing)",
   "label.sensitivity": "灵敏度 (Sensitivity)",

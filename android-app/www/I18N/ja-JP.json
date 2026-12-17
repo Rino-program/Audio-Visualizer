@@ -59,6 +59,7 @@
 
   "section.system": "システム / System",
   "label.language": "言語 / Language",
+  "opt.languageSystem": "システム標準",
 
   "section.displayTuning": "表示チューニング",
   "label.smoothing": "スムージング (滑らかさ)",
