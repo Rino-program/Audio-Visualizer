@@ -26,7 +26,7 @@
   "author": "",
   "license": "MIT",
   "devDependencies": {
-    "@capacitor/cli": "8.5.3",
+    "@capacitor/cli": "9.2.0",
     "license-report-recursive": "^6.8.6"
   },
   "dependencies": {
