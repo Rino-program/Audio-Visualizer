@@ -30,7 +30,7 @@
     "license-report-recursive": "^6.8.6"
   },
   "dependencies": {
-    "@capacitor/android": "8.5.3",
+    "@capacitor/android": "9.2.0",
     "@capacitor/core": "8.5.3",
     "@capawesome/capacitor-file-picker": "^8.1.1"
   },
