@@ -31,7 +31,7 @@
   },
   "dependencies": {
     "@capacitor/android": "8.5.3",
-    "@capacitor/core": "8.5.3",
+    "@capacitor/core": "9.2.0",
     "@capawesome/capacitor-file-picker": "^8.1.1"
   },
   "overrides": {
