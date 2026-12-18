@@ -147,7 +147,15 @@ v<versionName> (<versionCode>): <主な変更点>
    - パッケージ名
    - 署名証明書のSHA-256フィンガープリント
    - フィンガープリントが `AllowedAPKSigningKeys` と一致すること
-6. GitHub Release `v<versionName>` を作成し、短縮版changelogを基にしたリリースノートとともに `app-release.apk` を添付します。
+6. GitHub Release `v<versionName>` を作成し、`app-release.apk` を添付します。リリースノートは `changelog_MD/ja-JP/<versionCode>.md` の全文を基にし、先頭に他言語版の全文changelog（English / 简体中文 / 한국어）へのリンクを横一列・空白区切りで並べます（各リンクの間には空白を入れ、縦に並べません）。
+
+   記載例：
+
+   ```markdown
+   🌐 **Other Languages:** [English](https://github.com/Rino-program/Audio-Visualizer/blob/main/changelog_MD/en-US/<versionCode>.md) [简体中文](https://github.com/Rino-program/Audio-Visualizer/blob/main/changelog_MD/zh-CN/<versionCode>.md) [한국어](https://github.com/Rino-program/Audio-Visualizer/blob/main/changelog_MD/ko-KR/<versionCode>.md)
+
+   <changelog_MD/ja-JP/<versionCode>.md の全文>
+   ```
 
 ## 7. 検証リポジトリでの確認
 
@@ -166,8 +174,19 @@ v<versionName> (<versionCode>): <主な変更点>
 5. 検証リポジトリ側でコミットしてpushします。
 6. GitHub Actions の `F-Droid CI/CD` ワークフローを手動実行します。
 7. 実行結果を確認し、結果を報告します。
+8. 検証ワークフローの成功をしっかり確認できた場合は、GitHub Release `v<versionName>` のリリースノートの先頭に、F-Droid CI ビルドの成功と実行詳細へのリンクを示す Note を追加します。
 
-検証ワークフローが失敗した場合は、修正を行わず、失敗ステップとログをもとに原因を調査して報告します。
+   記載例（リリースノートの先頭部分）：
+
+   ```markdown
+   > [!NOTE]
+   > F-Droid CI build: ✅ **success**
+   > [Run details](https://github.com/Rino-program/fdroidserver-GitHub/actions/runs/<run-id>)
+
+   🌐 **Other Languages:** ...（6で記載したリンクと全文changelogが続く）
+   ```
+
+検証ワークフローが失敗した場合や成功を確認できなかった場合は、成功のNoteを追加せず、修正を行わずに、失敗ステップとログをもとに原因を調査して報告します。
 
 調査時は、少なくとも次を切り分けます。
 
