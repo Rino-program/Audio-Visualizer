@@ -2534,6 +2534,8 @@ let renderMinInterval = 0;
 let renderAdaptTargetFps = -1;
 // 最後にCanvasへ適用したサイズ＋DPR。同じ値なら再確保しない。
 let lastCanvasKey = "";
+// Canvasサイズ変更時に直前の描画内容を退避するバッファ（ちらつき防止）
+let canvasResizeSnapshot = null;
 
 function applyCanvasResolution(force = false) {
   if (!cv) return;
@@ -2568,6 +2570,25 @@ function applyCanvasResolution(force = false) {
   }
   lastCanvasKey = nextKey;
 
+  // width/height の代入でCanvasは一旦クリアされるため、変更前の描画内容を退避し、
+  // 直後に再描画して次のフレームまで空白が見えないようにする。
+  const prevWidth = cv.width;
+  const prevHeight = cv.height;
+  let hasSnapshot = false;
+  if (prevWidth > 0 && prevHeight > 0) {
+    if (!canvasResizeSnapshot) {
+      canvasResizeSnapshot = document.createElement("canvas");
+    }
+    canvasResizeSnapshot.width = prevWidth;
+    canvasResizeSnapshot.height = prevHeight;
+    const snapshotCtx = canvasResizeSnapshot.getContext("2d");
+    if (snapshotCtx) {
+      snapshotCtx.setTransform(1, 0, 0, 1, 0, 0);
+      snapshotCtx.drawImage(cv, 0, 0);
+      hasSnapshot = true;
+    }
+  }
+
   cv.width = targetW;
   cv.height = targetH;
   cv.style.width = "100%";
@@ -2581,7 +2602,18 @@ function applyCanvasResolution(force = false) {
   const ctx = cv.getContext("2d", { alpha: true });
   if (ctx) {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.clearRect(0, 0, targetW, targetH);
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = "source-over";
+    if (hasSnapshot) {
+      ctx.drawImage(canvasResizeSnapshot, 0, 0, targetW, targetH);
+    } else {
+      ctx.clearRect(0, 0, targetW, targetH);
+    }
+  }
+  if (canvasResizeSnapshot) {
+    // 退避バッファのピクセル領域を解放する
+    canvasResizeSnapshot.width = 0;
+    canvasResizeSnapshot.height = 0;
   }
 
   console.log(`✅ Canvas: ${viewW}×${viewH} (internal: ${targetW}×${targetH})`);
@@ -6946,7 +6978,7 @@ function ensureFrameBuffers(n) {
     state.sandHeights = new Float32Array(n);
 }
 
-function computeDisplayValues(rawFreq, dtSec) {
+function computeDisplayValues(rawFreq, dtSec, silent = false) {
   const n = rawFreq.length;
   ensureFrameBuffers(n);
   const disp = state.displayValues;
@@ -6958,7 +6990,9 @@ function computeDisplayValues(rawFreq, dtSec) {
   const sandFallRate = state.settings.sandFallRate;
 
   for (let i = 0; i < n; i++) {
-    const cur = Math.max(0, Math.min(1, rawFreq[i] / 255));
+    const cur = silent
+      ? 0
+      : Math.max(0, Math.min(1, rawFreq[i] / 255));
     let v = cur;
     if (mode === "plus") v = Math.max(0, cur - prev[i]);
     else if (mode === "plusminus") v = cur - prev[i];
@@ -7009,11 +7043,24 @@ function updatePlayingUiClass() {
   document.body.classList.toggle("playing", active);
 }
 
+function hasFallingSand() {
+  if (!state.settings.sandMode) return false;
+  if (state.visualizerCleared && !isLiveVisualizerInput()) return false;
+  const heights = state.sandHeights;
+  if (!heights || heights.length === 0) return false;
+  for (let i = 0; i < heights.length; i++) {
+    if (heights[i] > 0) return true;
+  }
+  return false;
+}
+
 function isRenderActive() {
   if (state.isExporting) return true;
   if (state.isPlaying) return true;
   if (state.inputSource === "mic" && state.micStream) return true;
-  return renderPendingFrames > 0;
+  if (renderPendingFrames > 0) return true;
+  // 再生停止後も砂が落ち切るまでは描画を続ける
+  return hasFallingSand();
 }
 
 function invalidateRender(frames = 2) {
@@ -7084,6 +7131,8 @@ function paintClearedCanvas() {
 
 function clearVisualizer() {
   state.visualizerCleared = true;
+  // クリア後は砂も残さない（停止中の砂落下ループを防ぐ）
+  if (state.sandHeights) state.sandHeights.fill(0);
 
   if (!isLiveVisualizerInput()) {
     if (renderRafId !== null) {
@@ -7367,7 +7416,8 @@ function draw(ts = 0) {
     if (!fd || fd.length === 0) {
       return endFrame(ts);
     }
-    const display = computeDisplayValues(fd, dtSec);
+    const silentInput = !isLiveVisualizerInput() && !state.isExporting;
+    const display = computeDisplayValues(fd, dtSec, silentInput);
     // Precompute colors for the frame - 配列再利用でメモリ確保を削減
     frameColorHue =
       state.mode === 1 || state.mode === 4 ? Date.now() * 0.05 : 0;
@@ -8257,12 +8307,22 @@ function drawMirrorBars(fd, maxH, drawH, drawStartY) {
 }
 
 document.addEventListener("DOMContentLoaded", async () => {
-  // 初回翻訳
-  await initI18n();
-  updateLanguageUI();
-  init().catch((err) => {
+  // 翻訳の読み込みを待つ間も、保存済み設定による見た目のちらつきを防ぐ
+  loadSettings();
+  applyUiScale(false);
+  applyThemeColors(state.settings);
+
+  try {
+    // 初回翻訳
+    await initI18n();
+    updateLanguageUI();
+    await init();
+  } catch (err) {
     console.error("Init failed:", err);
-  });
+  } finally {
+    // 翻訳と保存済み設定の適用が終わってから画面を表示する
+    document.documentElement.classList.remove("app-loading");
+  }
 });
 
 if (!window.__audioVisualizerBgGuardInstalled) {

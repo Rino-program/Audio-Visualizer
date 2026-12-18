@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ja">
+<html lang="ja" class="app-loading">
   <head>
     <meta charset="UTF-8" />
     <meta
@@ -9,6 +9,38 @@
     <meta name="color-scheme" content="dark" />
     <meta name="theme-color" content="#0f172a" />
     <title>Audio Visualizer</title>
+    <style>
+      html.app-loading {
+        background: var(--boot-bg, #0a0a0f);
+      }
+      html.app-loading body {
+        visibility: hidden;
+      }
+    </style>
+    <script>
+      // 初回描画前に保存済みテーマの背景色とUIスケールを先行反映する
+      (function () {
+        try {
+          const saved = JSON.parse(
+            localStorage.getItem("audioVisualizerSettingsV7") || "null",
+          );
+          if (!saved || typeof saved !== "object") return;
+          const scale = Number(saved.uiScalePercent);
+          if (Number.isFinite(scale)) {
+            document.documentElement.style.setProperty(
+              "--ui-scale",
+              String(Math.min(130, Math.max(70, scale)) / 100),
+            );
+          }
+          if (/^#[0-9a-f]{6}$/i.test(saved.backgroundColor || "")) {
+            document.documentElement.style.setProperty(
+              "--boot-bg",
+              saved.backgroundColor,
+            );
+          }
+        } catch (e) {}
+      })();
+    </script>
     <link rel="stylesheet" href="style.css" />
   </head>
   <body>
