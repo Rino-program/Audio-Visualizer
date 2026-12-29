@@ -37,7 +37,6 @@ Thumbs.db
 
 # Source maps
 android-app/www/*.map
-pc-app/public/*.map
 
 # Logs
 npm-debug.log
