@@ -37,8 +37,7 @@
   "overrides": {
     "xcode": "4.0.0",
     "glob": "14.0.7",
-    "minimatch": "11.0.10",
     "cross-spawn": "7.1.2",
-    "tar": "8.1.0"
+    "tar": "8.2.3"
   }
 }
